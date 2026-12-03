@@ -1230,6 +1230,128 @@ pub fn reveal(path: &str) -> Result<(), String> {
     }
 }
 
+/// Returns the operating system edition and display version for the top-left
+/// titlebar (e.g. `"Windows 11 Pro 24H2"`).
+pub fn os_label() -> String {
+    #[cfg(target_os = "windows")]
+    {
+        windows_os_label()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        "macOS".to_owned()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        "Linux".to_owned()
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
+    {
+        "Desktop".to_owned()
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn windows_os_label() -> String {
+    use std::ffi::c_void;
+
+    type Hkey = *mut c_void;
+    const HKEY_LOCAL_MACHINE: Hkey = 0x8000_0002usize as Hkey;
+    const KEY_READ: u32 = 0x20019;
+    const REG_SZ: u32 = 1;
+    const ERROR_SUCCESS: i32 = 0;
+
+    #[link(name = "advapi32")]
+    unsafe extern "system" {
+        fn RegOpenKeyExW(
+            hkey: Hkey,
+            sub_key: *const u16,
+            options: u32,
+            sam_desired: u32,
+            phk_result: *mut Hkey,
+        ) -> i32;
+        fn RegQueryValueExW(
+            hkey: Hkey,
+            value_name: *const u16,
+            reserved: *mut u32,
+            lp_type: *mut u32,
+            lp_data: *mut u8,
+            lpcb_data: *mut u32,
+        ) -> i32;
+        fn RegCloseKey(hkey: Hkey) -> i32;
+    }
+
+    fn read_reg_string(hkey: Hkey, name: &str) -> Option<String> {
+        let wide_name: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+        let mut reg_type: u32 = 0;
+        let mut size: u32 = 0;
+        let status = unsafe {
+            RegQueryValueExW(
+                hkey,
+                wide_name.as_ptr(),
+                std::ptr::null_mut(),
+                &mut reg_type,
+                std::ptr::null_mut(),
+                &mut size,
+            )
+        };
+        if status != ERROR_SUCCESS || reg_type != REG_SZ || size == 0 {
+            return None;
+        }
+        let mut buf: Vec<u16> = vec![0; (size as usize).div_ceil(2)];
+        let status = unsafe {
+            RegQueryValueExW(
+                hkey,
+                wide_name.as_ptr(),
+                std::ptr::null_mut(),
+                &mut reg_type,
+                buf.as_mut_ptr().cast::<u8>(),
+                &mut size,
+            )
+        };
+        if status != ERROR_SUCCESS {
+            return None;
+        }
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        let value = String::from_utf16_lossy(&buf[..len]).trim().to_owned();
+        (!value.is_empty()).then_some(value)
+    }
+
+    let subkey: Vec<u16> = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\0"
+        .encode_utf16()
+        .collect();
+    let mut hkey: Hkey = std::ptr::null_mut();
+    let opened = unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, subkey.as_ptr(), 0, KEY_READ, &mut hkey) };
+    if opened != ERROR_SUCCESS || hkey.is_null() {
+        return "Windows".to_owned();
+    }
+
+    let product = read_reg_string(hkey, "ProductName").unwrap_or_else(|| "Windows".to_owned());
+    let display_version = read_reg_string(hkey, "DisplayVersion")
+        .or_else(|| read_reg_string(hkey, "ReleaseId"))
+        .unwrap_or_default();
+    let build = read_reg_string(hkey, "CurrentBuildNumber")
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .unwrap_or(0);
+    unsafe {
+        RegCloseKey(hkey);
+    }
+
+    let edition = if build >= 22000 && product.starts_with("Windows 10 ") {
+        product.replacen("Windows 10 ", "Windows 11 ", 1)
+    } else if build >= 22000 && product == "Windows 10" {
+        "Windows 11".to_owned()
+    } else {
+        product
+    };
+
+    if display_version.is_empty() {
+        edition
+    } else {
+        format!("{edition} {display_version}")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

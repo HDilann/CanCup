@@ -128,6 +128,8 @@ component HeaderIconButton inherits Rectangle {
 }
 
 export component TitleBar inherits Rectangle {
+    in property <string> os-label: "Windows";
+    in property <string> app-version;
     in property <string> project-name: I18n.t("common.untitledProject");
     /// "saved", "saving…" — the little truth beside the name. Empty hides it.
     in property <string> status: I18n.t("common.saved");
@@ -241,7 +243,9 @@ export component TitleBar inherits Rectangle {
                 y: (parent.height - self.height) / 2;
             }
             Text {
-                text: "Windows 11 Pro 2H26 - ConCup v0.2.13";
+                text: root.app-version != ""
+                    ? "\{root.os-label} - ConCup v\{root.app-version}"
+                    : "\{root.os-label} - ConCup";
                 color: Theme.fg;
                 font-size: 11px;
                 font-weight: 700;
@@ -254,9 +258,9 @@ export component TitleBar inherits Rectangle {
             spacing: 8px;
             padding-right: 4px;
             Image {
-                source: @image-url("assets/win11-logo.png");
-                width: 15px;
-                height: 15px;
+                source: @image-url("assets/concup-logo.png");
+                width: 16px;
+                height: 16px;
                 y: (parent.height - self.height) / 2;
             }
             Text {

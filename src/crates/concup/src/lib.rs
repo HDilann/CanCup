@@ -406,6 +406,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     // The launch screen's version line, and whether its drop zone is
     // offered: a drag in from the system is a desk's (see platform.rs).
     app.set_app_version(env!("CARGO_PKG_VERSION").into());
+    app.set_os_label(platform::os_label().into());
     app.set_can_drop(cfg!(not(any(target_os = "android", target_os = "ios"))));
     app.set_capcut(concup_host::capcut::drafts_folder().is_some());
 
