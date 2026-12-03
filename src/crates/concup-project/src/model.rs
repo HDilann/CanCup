@@ -3203,6 +3203,7 @@ impl Clip {
         if self.is_keyed(property) {
             let ease = self
                 .key_at(property, at)
+                .and_then(|idx| self.keys_on(property).nth(idx))
                 .map(|key| key.ease)
                 .or_else(|| self.keys_on(property).rfind(|key| key.at < at).map(|key| key.ease))
                 .unwrap_or(KeyEase::LINEAR);
