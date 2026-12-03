@@ -1928,6 +1928,7 @@ export component VideoPanel inherits VerticalLayout {
     ];
 
     property <ClipField> active-key-field: ClipField.scale;
+    property <bool> inline-kf-open;
     property <bool> custom-curve-open;
     property <float> curve-x1: 0.42;
     property <float> curve-y1: 0.0;
@@ -1963,10 +1964,10 @@ export component VideoPanel inherits VerticalLayout {
 
     function sync-curve-from-active() {
         if (root.has-ease-target()) {
-            root.curve-x1 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].x1;
-            root.curve-y1 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].y1;
-            root.curve-x2 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].x2;
-            root.curve-y2 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].y2;
+            root.curve-x1 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].ease-x1;
+            root.curve-y1 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].ease-y1;
+            root.curve-x2 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].ease-x2;
+            root.curve-y2 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].ease-y2;
         }
     }
 
@@ -1987,8 +1988,8 @@ export component VideoPanel inherits VerticalLayout {
 
     function maybe-jump() {
         if (root.jump-section == "Keyframes") {
-            inline-kf.open = true;
-            root.scroll-to(inline-kf-section.y);
+            root.inline-kf-open = true;
+            root.scroll-to(inline-kf-anchor.y);
         }
     }
 
@@ -2212,14 +2213,16 @@ export component VideoPanel inherits VerticalLayout {
         }
     }
 
-    if root.selected.kind == ClipKind.video || root.selected.kind == ClipKind.image || root.selected.kind == ClipKind.shape: inline-kf-section := Section {
-        inline-kf := SectionHeader {
-            title: I18n.t("common.keyframes");
-            collapsible: true;
-            summary: Keyframes.available ? (KeyEditor.rows.length > 0 ? "\{KeyEditor.rows.length} tracks" : "") : "";
-        }
+    inline-kf-anchor := VerticalLayout {
+        if root.selected.kind == ClipKind.video || root.selected.kind == ClipKind.image || root.selected.kind == ClipKind.shape: Section {
+            inline-kf := SectionHeader {
+                title: I18n.t("common.keyframes");
+                collapsible: true;
+                open <=> root.inline-kf-open;
+                summary: Keyframes.available ? (KeyEditor.rows.length > 0 ? "\{KeyEditor.rows.length} tracks" : "") : "";
+            }
 
-        if inline-kf.open: SectionBody {
+            if inline-kf.open: SectionBody {
             for row in KeyEditor.rows: Rectangle {
                 property <bool> is-target: row.field == ClipField.scale
                     || row.field == ClipField.offset-x
@@ -2557,6 +2560,7 @@ export component VideoPanel inherits VerticalLayout {
                 }
             }
         }
+    }
     }
 
     // The camera's shake taken out: the media's movement is measured once
