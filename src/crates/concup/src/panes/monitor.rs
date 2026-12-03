@@ -139,6 +139,10 @@ pub struct MonitorPane {
     inexact: bool,
     /// An exact frame is out on the [`Lane::Refine`] lane.
     refining: bool,
+    /// Preview revision when the in-flight `Main` frame was requested.
+    main_revision: u64,
+    /// Preview revision when the in-flight `Refine` frame was requested.
+    refine_revision: u64,
     /// Asks for the exact frame once a scrub has rested; see [`SCRUB_REST`].
     rest: slint::Timer,
 }
@@ -200,13 +204,14 @@ impl MonitorPane {
             }
             MonitorMsg::Frame(result, spec, Lane::Refine) => {
                 self.refining = false;
-                // Shown only where the playhead still is: a scrub that went
-                // on meanwhile has a nearer picture up already, of where it
-                // is now.
-                if (spec.time - f64::from(studio.preview_time())).abs() < 1e-6 {
+                // Shown only where the playhead and preview revision still
+                // match: a scrub or drag that moved meanwhile has newer state.
+                if (spec.time - f64::from(studio.preview_time())).abs() < 1e-6
+                    && self.refine_revision == studio.preview_revision
+                {
                     self.show(result, spec, studio);
                 }
-                if self.wanted && !self.busy {
+                if (self.wanted || self.refine_revision != studio.preview_revision) && !self.busy {
                     self.request(studio, Lane::Main);
                 }
             }
@@ -220,8 +225,11 @@ impl MonitorPane {
                 } else if !spec.moving {
                     self.cadence.report(fps);
                 }
-                self.show(result, spec, studio);
-                if self.wanted {
+                let stale = self.main_revision != studio.preview_revision;
+                if !stale {
+                    self.show(result, spec, studio);
+                }
+                if self.wanted || stale {
                     self.request(studio, Lane::Main);
                 } else if self.inexact {
                     // The scrub may have rested on a picture that is only
@@ -385,9 +393,11 @@ impl MonitorPane {
         let monitor = studio.host.monitor.clone();
         if refine {
             self.refining = true;
+            self.refine_revision = studio.preview_revision;
         } else {
             self.busy = true;
             self.wanted = false;
+            self.main_revision = studio.preview_revision;
             self.asked = Some(std::time::Instant::now());
         }
         spawn_frame(

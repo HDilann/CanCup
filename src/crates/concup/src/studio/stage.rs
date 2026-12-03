@@ -260,6 +260,8 @@ impl Studio {
         // press on the floor, which clears it, is the commonest way out of
         // a title's text field.
         self.flush_commit();
+        self.echo = None;
+        self.hover = None;
         let Some(id) = self.stage_hit(x, y) else {
             if !additive {
                 self.selection.clear();
@@ -378,24 +380,39 @@ impl Studio {
         } else if (grip == 6 || grip == 8) && clip.kind == model::ClipKind::Text {
             // A title's side grips set where its words wrap, not how wide
             // its glyphs are; see `Gesture::TextWidth`.
+            let rotation = shown(
+                &clip,
+                model::KeyProperty::Rotation,
+                place_in(&clip, self.playhead),
+            );
             Gesture::TextWidth {
                 clip: id.to_owned(),
                 centre,
-                rotation: clip.rotation,
+                rotation,
             }
         } else if (grip == 5 || grip == 7) && clip.kind == model::ClipKind::Text {
             // And the top and bottom grips size its box, never its glyphs.
             // https://github.com/jub0t/Concat/issues/119
+            let rotation = shown(
+                &clip,
+                model::KeyProperty::Rotation,
+                place_in(&clip, self.playhead),
+            );
             Gesture::TextHeight {
                 clip: id.to_owned(),
                 centre,
-                rotation: clip.rotation,
+                rotation,
             }
         } else if grip >= 5 {
             // 5 top, 6 right, 7 bottom, 8 left: the pointer's offset from
             // the centre, turned back into the box's own frame.
             let across = grip == 6 || grip == 8;
-            let (sin, cos) = clip.rotation.to_radians().sin_cos();
+            let rotation = shown(
+                &clip,
+                model::KeyProperty::Rotation,
+                place_in(&clip, self.playhead),
+            );
+            let (sin, cos) = rotation.to_radians().sin_cos();
             let along = if across {
                 dx * cos + dy * sin
             } else {
@@ -435,7 +452,7 @@ impl Studio {
                 },
                 centre,
                 from: along.abs().max(1.0),
-                rotation: clip.rotation,
+                rotation,
             }
         } else {
             Gesture::StageScale {
@@ -767,6 +784,9 @@ impl Studio {
             }
         }
         self.gesture = gesture;
+        self.preview_revision += 1;
+        self.flat = None;
+        self.host.monitor.invalidate_plan();
         self.request_preview();
     }
 
@@ -892,6 +912,9 @@ impl Studio {
             0 => {
                 // A click that moved nothing: the echo is gone and the
                 // monitor goes back to the document.
+                self.preview_revision += 1;
+                self.flat = None;
+                self.host.monitor.invalidate_plan();
                 self.request_preview();
             }
             1 => {

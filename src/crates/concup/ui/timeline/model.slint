@@ -274,6 +274,13 @@ export global Keyframes {
     /// land somewhere. False greys the whole cluster rather than hiding it:
     /// a control that comes and goes is harder to aim at than one that dims.
     in property <bool> available;
+    /// Every Transform & Opacity property already has a keyframe at the playhead.
+    in property <bool> all-here;
+    /// At least one Transform & Opacity property has a keyframe at the playhead.
+    in property <bool> any-here;
+
+    /// Toggle keyframes on all Transform & Opacity properties at the playhead.
+    callback toggle-all();
 
     /// Put a key on this field at the playhead, or take off the one there.
     callback toggle(field: ClipField);

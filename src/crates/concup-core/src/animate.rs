@@ -55,6 +55,24 @@ impl Ease {
     pub const IN_OUT: Ease = Ease::new(0.42, 0.0, 0.58, 1.0);
     /// Cubic spline smooth easing curve.
     pub const SPLINE: Ease = Ease::new(0.25, 0.1, 0.25, 1.0);
+    /// Smooth cubic ease-in-out curve.
+    pub const CUBIC_IN_OUT: Ease = Ease::new(0.65, 0.0, 0.35, 1.0);
+    /// Accelerating cubic ease-in curve.
+    pub const CUBIC_IN: Ease = Ease::new(0.32, 0.0, 0.67, 0.0);
+    /// Decelerating cubic ease-out curve.
+    pub const CUBIC_OUT: Ease = Ease::new(0.33, 1.0, 0.68, 1.0);
+    /// Smooth quartic ease-in-out curve.
+    pub const QUART_IN_OUT: Ease = Ease::new(0.76, 0.0, 0.24, 1.0);
+    /// Accelerating quartic ease-in curve.
+    pub const QUART_IN: Ease = Ease::new(0.50, 0.0, 0.75, 0.0);
+    /// Decelerating quartic ease-out curve.
+    pub const QUART_OUT: Ease = Ease::new(0.25, 1.0, 0.50, 1.0);
+    /// Smooth quadratic ease-in-out curve.
+    pub const QUAD_IN_OUT: Ease = Ease::new(0.45, 0.0, 0.55, 1.0);
+    /// Anticipation rebound-in curve with initial overshoot.
+    pub const REBOUND_IN: Ease = Ease::new(0.36, 0.0, 0.66, -0.56);
+    /// Sharp circular ease-in-out curve.
+    pub const CIRC_IN_OUT: Ease = Ease::new(0.85, 0.0, 0.15, 1.0);
 
     /// The four control-point numbers, as given.
     pub const fn new(x1: f64, y1: f64, x2: f64, y2: f64) -> Ease {
@@ -527,6 +545,25 @@ mod tests {
         // Out of range is held, not extrapolated.
         assert_eq!(Ease::IN.apply(-1.0), 0.0);
         assert_eq!(Ease::IN.apply(2.0), 1.0);
+
+        // Extended curve presets: endpoints pinned, rebound dips below 0.
+        for ease in [
+            Ease::SPLINE,
+            Ease::CUBIC_IN_OUT,
+            Ease::CUBIC_IN,
+            Ease::CUBIC_OUT,
+            Ease::QUART_IN_OUT,
+            Ease::QUART_IN,
+            Ease::QUART_OUT,
+            Ease::QUAD_IN_OUT,
+            Ease::REBOUND_IN,
+            Ease::CIRC_IN_OUT,
+        ] {
+            assert!((ease.apply(0.0) - 0.0).abs() < 1e-6, "{ease:?} at 0");
+            assert!((ease.apply(1.0) - 1.0).abs() < 1e-6, "{ease:?} at 1");
+        }
+        assert!(Ease::REBOUND_IN.apply(0.35) < 0.0);
+        assert!(Ease::CIRC_IN_OUT.apply(0.25) < Ease::QUAD_IN_OUT.apply(0.25));
     }
 
     #[test]

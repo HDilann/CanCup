@@ -801,6 +801,8 @@ pub struct Models {
     pub key_rows: Rc<VecModel<ClipKeyData>>,
     /// The Keyframes panel's rows; see `Studio::key_editor_rows`.
     pub key_editor_rows: Rc<VecModel<KeyRowData>>,
+    /// User-saved custom keyframe curve presets.
+    pub curve_presets: Rc<VecModel<CurvePresetData>>,
     /// The ruler's diamonds; see `Studio::key_marks`.
     pub key_marks: Rc<VecModel<f32>>,
     pub library_views: Rc<VecModel<LibraryViewData>>,
@@ -891,6 +893,7 @@ impl Models {
             preset_labels: Rc::new(VecModel::default()),
             key_rows: Rc::new(VecModel::default()),
             key_editor_rows: Rc::new(VecModel::default()),
+            curve_presets: Rc::new(VecModel::default()),
             key_marks: Rc::new(VecModel::default()),
             library_views: Rc::new(VecModel::default()),
             menu: Rc::new(VecModel::default()),
@@ -1164,6 +1167,9 @@ pub struct Studio {
     /// Counts every change to the document. What the flattened clip list
     /// below is keyed on, so a frame of an unchanged document reuses it.
     revision: u64,
+    /// Bumped on every document edit AND live stage/echo drag so async
+    /// monitor frames from an earlier drag step never overwrite newer ones.
+    pub preview_revision: u64,
     /// The last flattening of the document for the monitor - titles
     /// included - and the revision and output size it was made at. Shared
     /// with the monitor by pointer, so it can keep its plan for as long as
@@ -1355,6 +1361,18 @@ pub struct Studio {
     /// Cutouts and smart strokes the app died working on, by their masks'
     /// folder: not started again by themselves, and said once a session.
     tripped_strokes: HashSet<std::path::PathBuf>,
+    /// User-saved custom keyframe curve presets, persisted in `<data>/curve_presets.json`.
+    pub custom_curve_presets: Vec<SavedCurvePreset>,
+}
+
+/// A named cubic-bezier curve preset saved by the user.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SavedCurvePreset {
+    pub name: String,
+    pub x1: f32,
+    pub y1: f32,
+    pub x2: f32,
+    pub y2: f32,
 }
 
 // ── conversions between the document and the window ─────────────────────
@@ -3066,14 +3084,17 @@ impl Studio {
         // The panels where the last session left them, while Settings says
         // to; a saved dock this build cannot read is the default instead.
         let saved = prefs.layout.as_ref().filter(|_| prefs.remembers_layout());
-        let dock = saved
+        let mut dock = saved
             .and_then(|layout| layout.wide.as_ref())
             .and_then(Dock::from_saved)
             .unwrap_or_else(default_dock);
-        let dock_aside = saved
+        dock.remove_kind(PaneKind::Keyframes);
+        let mut dock_aside = saved
             .and_then(|layout| layout.compact.as_ref())
             .and_then(Dock::from_saved)
             .unwrap_or_else(crate::dock::compact_dock);
+        dock_aside.remove_kind(PaneKind::Keyframes);
+        let custom_curve_presets = Self::load_curve_presets(&host.dirs);
         let mut start = crate::panes::start::StartPane::default();
         if let Some(location) = prefs.project_location() {
             start.location = location.to_owned();
@@ -3160,6 +3181,7 @@ impl Studio {
             captions_jump: 0,
             audition: None,
             revision: 0,
+            preview_revision: 0,
             flat: None,
             titles_painting: false,
             titles_tried: None,
@@ -3218,6 +3240,7 @@ impl Studio {
             region_job: None,
             pending_stroke: None,
             tripped_strokes: HashSet::new(),
+            custom_curve_presets,
             host,
         };
         studio.handle(crate::panes::Msg::Settings(

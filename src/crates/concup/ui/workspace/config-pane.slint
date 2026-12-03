@@ -787,7 +787,7 @@ export component ConfigPane inherits Rectangle {
             // sections run edge to edge so their hairlines reach both sides.
             padding: 0px;
 
-            PaneScroll {
+            inspector-scroll := PaneScroll {
                 // Basic, with the clip's speed under it: one knob is not a
                 // page of its own.
                 if root.showing == "Basic": VerticalLayout {
@@ -801,6 +801,9 @@ export component ConfigPane inherits Rectangle {
                         brush-tool: root.brush-tool;
                         brush-size: root.brush-size;
                         painting: root.painting;
+                        jump-token: root.jump-token;
+                        jump-section: root.jump-section;
+                        scroll-to(y) => { inspector-scroll.offset = -y; }
                         set(field, value) => { root.clip-set(field, value); }
                         commit => { root.clip-commit(); }
                         chain-add(id) => { root.chain-add(false, id); }

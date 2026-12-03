@@ -183,6 +183,35 @@ impl Dock {
         };
         *parent = survivor;
     }
+
+    /// Removes every leaf of `target` from the dock (leaving the root intact
+    /// by falling back to `default_dock` if the entire dock was `target`).
+    pub fn remove_kind(&mut self, target: PaneKind) {
+        while let Some(path) = self.find_kind_path(target) {
+            if path.is_empty() {
+                *self = default_dock();
+                break;
+            }
+            self.remove_leaf(&path);
+        }
+    }
+
+    fn find_kind_path(&self, target: PaneKind) -> Option<Vec<bool>> {
+        match self {
+            Dock::Leaf(kind) => (*kind == target).then(Vec::new),
+            Dock::Split { first, second, .. } => {
+                if let Some(mut rest) = first.find_kind_path(target) {
+                    rest.insert(0, false);
+                    Some(rest)
+                } else if let Some(mut rest) = second.find_kind_path(target) {
+                    rest.insert(0, true);
+                    Some(rest)
+                } else {
+                    None
+                }
+            }
+        }
+    }
 }
 
 /// The tree walked flat: a box per view, a box per gutter.

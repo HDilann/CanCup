@@ -64,11 +64,22 @@ export struct KeyRowData {
     ease-index: int,
 }
 
+export struct CurvePresetData {
+    name: string,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    custom: bool,
+}
+
 /// The pane's rows and verbs, a global so Rust publishes one list.
 export global KeyEditor {
     in property <[KeyRowData]> rows;
     /// The playhead's place in the selected clip, `0..1`, held to its ends.
     in property <float> at;
+    /// User-saved custom curve presets persisted across projects.
+    in property <[CurvePresetData]> custom-presets;
 
     /// Move the playhead to `at` of the selected clip.
     callback jump(at: float);
@@ -79,6 +90,10 @@ export global KeyEditor {
     callback drag-key(field: ClipField, param: string, from: float, to: float, value: float);
     /// Set the ease into the key at `at`.
     callback set-ease(field: ClipField, param: string, at: float, x1: float, y1: float, x2: float, y2: float);
+    /// Save a named custom curve preset to disk and publish it to the grid.
+    callback save-curve-preset(name: string, x1: float, y1: float, x2: float, y2: float);
+    /// Remove a saved custom curve preset by index.
+    callback delete-curve-preset(index: int);
     /// Move the playhead to the nearest key behind (-1) or ahead (+1) on
     /// any knob of the clip.
     callback step-all(delta: int);

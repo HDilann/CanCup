@@ -1022,6 +1022,161 @@ impl Studio {
         self.apply(command);
     }
 
+    /// All Transform & Visual properties toggled together by the Transform
+    /// header's "Keyframe All" button.
+    pub const TRANSFORM_KEY_ALL_PROPS: [model::KeyProperty; 7] = [
+        model::KeyProperty::Scale,
+        model::KeyProperty::OffsetX,
+        model::KeyProperty::OffsetY,
+        model::KeyProperty::Rotation,
+        model::KeyProperty::StretchX,
+        model::KeyProperty::StretchY,
+        model::KeyProperty::Opacity,
+    ];
+
+    /// Returns `(all_here, any_here)` for the 7 Transform & Visual properties
+    /// at the current playhead on the sole selected clip.
+    pub fn transform_key_all_state(&self) -> (bool, bool) {
+        let Some((clip, at)) = self.key_point() else {
+            return (false, false);
+        };
+        let all_here = Self::TRANSFORM_KEY_ALL_PROPS
+            .iter()
+            .all(|&prop| clip.key_at(prop, at).is_some());
+        let any_here = Self::TRANSFORM_KEY_ALL_PROPS
+            .iter()
+            .any(|&prop| clip.key_at(prop, at).is_some());
+        (all_here, any_here)
+    }
+
+    /// Keyframes all 7 Transform & Visual properties at once at the current
+    /// playhead (or removes all 7 at the current playhead when all 7 are already
+    /// keyed there) in a single undoable batch.
+    pub fn toggle_all_transform_keys(&mut self) {
+        let Some((clip, at)) = self.key_point() else {
+            return;
+        };
+        let clip_id = clip.id.clone();
+        let all_here = Self::TRANSFORM_KEY_ALL_PROPS
+            .iter()
+            .all(|&prop| clip.key_at(prop, at).is_some());
+        let commands: Vec<Command> = if all_here {
+            Self::TRANSFORM_KEY_ALL_PROPS
+                .iter()
+                .map(|&prop| Command::ClearClipKey {
+                    clip_id: clip_id.clone(),
+                    property: prop,
+                    at,
+                })
+                .collect()
+        } else {
+            Self::TRANSFORM_KEY_ALL_PROPS
+                .iter()
+                .filter(|&&prop| clip.key_at(prop, at).is_none())
+                .map(|&prop| {
+                    let value = clip.value_at(prop, at);
+                    let ease = clip
+                        .keys_on(prop)
+                        .rfind(|key| key.at < at)
+                        .map_or(model::KeyEase::LINEAR, |key| key.ease);
+                    Command::SetClipKey {
+                        clip_id: clip_id.clone(),
+                        property: prop,
+                        at,
+                        value,
+                        ease,
+                    }
+                })
+                .collect()
+        };
+        if !commands.is_empty() {
+            self.apply(Command::Batch { commands });
+        }
+    }
+
+    /// Focuses the Inspector's "Video -> Basic" tab and jumps to the inline
+    /// Keyframes section instead of opening a separate bottom-right Keyframes pane.
+    pub fn open_inline_keyframes(&mut self) {
+        self.dock.remove_kind(PaneKind::Keyframes);
+        if !self.compact && !self.meters.phone && !self.dock.contains(PaneKind::Inspector) {
+            self.dock.split_leaf(&[], PaneKind::Inspector, DockSide::Right);
+        }
+        self.inspector_jump = (
+            self.inspector_jump.0.wrapping_add(1),
+            "Video",
+            "Keyframes",
+        );
+    }
+
+    fn curve_presets_path(dirs: &concup_host::AppDirs) -> std::path::PathBuf {
+        dirs.data.join("curve_presets.json")
+    }
+
+    /// Reads user-saved custom curve presets from `<data>/curve_presets.json`.
+    pub fn load_curve_presets(dirs: &concup_host::AppDirs) -> Vec<SavedCurvePreset> {
+        let path = Self::curve_presets_path(dirs);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return Vec::new();
+        };
+        serde_json::from_str(&text).unwrap_or_default()
+    }
+
+    fn save_curve_presets_disk(&self) {
+        let path = Self::curve_presets_path(&self.host.dirs);
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Ok(json) = serde_json::to_string_pretty(&self.custom_curve_presets) {
+            let tmp = path.with_extension("json.tmp");
+            if std::fs::write(&tmp, &json).is_ok() {
+                if std::fs::rename(&tmp, &path).is_err() {
+                    let _ = std::fs::write(&path, &json);
+                    let _ = std::fs::remove_file(&tmp);
+                }
+            } else {
+                let _ = std::fs::write(&path, &json);
+            }
+        }
+    }
+
+    /// Saves a named custom cubic-bezier curve preset and persists it to disk.
+    pub fn save_curve_preset(&mut self, name: &str, x1: f32, y1: f32, x2: f32, y2: f32) {
+        let trimmed = name.trim();
+        let label = if trimmed.is_empty() {
+            format!("Custom {}", self.custom_curve_presets.len() + 1)
+        } else {
+            trimmed.to_owned()
+        };
+        let preset = SavedCurvePreset {
+            name: label.clone(),
+            x1: x1.clamp(0.0, 1.0),
+            y1: y1.clamp(-0.6, 1.6),
+            x2: x2.clamp(0.0, 1.0),
+            y2: y2.clamp(-0.6, 1.6),
+        };
+        if let Some(existing) = self
+            .custom_curve_presets
+            .iter_mut()
+            .find(|item| item.name.eq_ignore_ascii_case(&label))
+        {
+            *existing = preset;
+        } else {
+            self.custom_curve_presets.push(preset);
+        }
+        self.save_curve_presets_disk();
+    }
+
+    /// Deletes a saved custom curve preset by index and updates disk storage.
+    pub fn delete_curve_preset(&mut self, index: i32) {
+        let Ok(idx) = usize::try_from(index) else {
+            return;
+        };
+        if idx < self.custom_curve_presets.len() {
+            self.custom_curve_presets.remove(idx);
+            self.save_curve_presets_disk();
+        }
+    }
+
     /// Takes every key off a field, leaving it its constant.
     pub fn clear_keys_on(&mut self, field: ClipField) {
         if masks::mask_number_of(field).is_some() {

@@ -477,6 +477,9 @@ impl Studio {
     fn after_change(&mut self) {
         self.dirty = true;
         self.revision += 1;
+        self.preview_revision += 1;
+        self.flat = None;
+        self.host.monitor.invalidate_plan();
         self.assign_media_rows();
         let survivors: HashSet<String> = self
             .timeline()

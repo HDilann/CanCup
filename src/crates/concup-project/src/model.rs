@@ -1471,15 +1471,22 @@ impl Mask {
     }
 
     /// Writes a number the way an edit means it: the field while it has no
-    /// keys, and once it rides, a key at `at` with the ease of the key
-    /// behind it.
+    /// keys, and once it rides, a key at `at`, preserving an existing key's
+    /// ease at `at` or taking the ease of the key behind it.
     pub fn write_at(&mut self, number: &str, value: f64, at: f64) {
         if self.is_keyed(number) {
             let ease = self
                 .keys_on(number)
                 .iter()
-                .rfind(|key| key.at < at)
-                .map_or(KeyEase::LINEAR, |key| key.ease);
+                .find(|key| (key.at - at).abs() <= KEY_EPSILON)
+                .map(|key| key.ease)
+                .or_else(|| {
+                    self.keys_on(number)
+                        .iter()
+                        .rfind(|key| key.at < at)
+                        .map(|key| key.ease)
+                })
+                .unwrap_or(KeyEase::LINEAR);
             self.set_key(number, at, value, ease);
         } else {
             self.set(number, value);
@@ -1753,15 +1760,41 @@ impl KeyEase {
     pub const IN_OUT: KeyEase = KeyEase([0.42, 0.0, 0.58, 1.0]);
     /// Cubic spline smooth easing curve.
     pub const SPLINE: KeyEase = KeyEase([0.25, 0.1, 0.25, 1.0]);
+    /// Smooth cubic ease-in-out curve.
+    pub const CUBIC_IN_OUT: KeyEase = KeyEase([0.65, 0.0, 0.35, 1.0]);
+    /// Accelerating cubic ease-in curve.
+    pub const CUBIC_IN: KeyEase = KeyEase([0.32, 0.0, 0.67, 0.0]);
+    /// Decelerating cubic ease-out curve.
+    pub const CUBIC_OUT: KeyEase = KeyEase([0.33, 1.0, 0.68, 1.0]);
+    /// Smooth quartic ease-in-out curve.
+    pub const QUART_IN_OUT: KeyEase = KeyEase([0.76, 0.0, 0.24, 1.0]);
+    /// Accelerating quartic ease-in curve.
+    pub const QUART_IN: KeyEase = KeyEase([0.50, 0.0, 0.75, 0.0]);
+    /// Decelerating quartic ease-out curve.
+    pub const QUART_OUT: KeyEase = KeyEase([0.25, 1.0, 0.50, 1.0]);
+    /// Smooth quadratic ease-in-out curve.
+    pub const QUAD_IN_OUT: KeyEase = KeyEase([0.45, 0.0, 0.55, 1.0]);
+    /// Anticipation rebound-in curve with initial overshoot.
+    pub const REBOUND_IN: KeyEase = KeyEase([0.36, 0.0, 0.66, -0.56]);
+    /// Sharp circular ease-in-out curve.
+    pub const CIRC_IN_OUT: KeyEase = KeyEase([0.85, 0.0, 0.15, 1.0]);
 
     /// The presets and what to call them, in the order the panel's
     /// chips sit in.
-    pub const PRESETS: [(&'static str, KeyEase); 5] = [
-        ("Linear", KeyEase::LINEAR),
-        ("In", KeyEase::IN),
-        ("Out", KeyEase::OUT),
-        ("In · Out", KeyEase::IN_OUT),
-        ("Cubic Spline", KeyEase::SPLINE),
+    pub const PRESETS: [(&'static str, KeyEase); 13] = [
+        ("Original", KeyEase::LINEAR),
+        ("Ease", KeyEase::IN_OUT),
+        ("EaseIn", KeyEase::IN),
+        ("EaseOut", KeyEase::OUT),
+        ("Cubic", KeyEase::CUBIC_IN_OUT),
+        ("CubicIn", KeyEase::CUBIC_IN),
+        ("CubicOut", KeyEase::CUBIC_OUT),
+        ("Quart", KeyEase::QUART_IN_OUT),
+        ("QuartIn", KeyEase::QUART_IN),
+        ("QuartOut", KeyEase::QUART_OUT),
+        ("Quad Ease", KeyEase::QUAD_IN_OUT),
+        ("Rebound in", KeyEase::REBOUND_IN),
+        ("Circ", KeyEase::CIRC_IN_OUT),
     ];
 
     /// The ease named by a v1 document, or linear for a name this build has
@@ -1771,8 +1804,17 @@ impl KeyEase {
         match name {
             "in" | "easeIn" | "ease-in" => KeyEase::IN,
             "out" | "easeOut" | "ease-out" => KeyEase::OUT,
-            "inOut" | "easeInOut" | "ease-in-out" => KeyEase::IN_OUT,
+            "inOut" | "easeInOut" | "ease-in-out" | "ease" => KeyEase::IN_OUT,
             "spline" | "cubicSpline" | "cubic-spline" => KeyEase::SPLINE,
+            "cubic" | "cubicInOut" => KeyEase::CUBIC_IN_OUT,
+            "cubicIn" => KeyEase::CUBIC_IN,
+            "cubicOut" => KeyEase::CUBIC_OUT,
+            "quart" | "quartInOut" => KeyEase::QUART_IN_OUT,
+            "quartIn" => KeyEase::QUART_IN,
+            "quartOut" => KeyEase::QUART_OUT,
+            "quadEase" | "quadInOut" => KeyEase::QUAD_IN_OUT,
+            "reboundIn" | "rebound-in" => KeyEase::REBOUND_IN,
+            "circ" | "circInOut" => KeyEase::CIRC_IN_OUT,
             _ => KeyEase::LINEAR,
         }
     }
@@ -3154,15 +3196,16 @@ impl Clip {
 
     /// Writes a keyable property the way an edit means it: the constant
     /// while the property has no keys, and once it rides, a key at `at`
-    /// (`0..=1` of the clip), with the ease of the key behind it. A keyed
-    /// property no longer reads its constant, so writing that would change
-    /// nothing anyone could see.
+    /// (`0..=1` of the clip), preserving an existing key's ease at `at` or
+    /// taking the ease of the key behind it. A keyed property no longer reads
+    /// its constant, so writing that would change nothing anyone could see.
     pub fn write_at(&mut self, property: KeyProperty, value: f64, at: f64) {
         if self.is_keyed(property) {
             let ease = self
-                .keys_on(property)
-                .rfind(|key| key.at < at)
-                .map_or(KeyEase::LINEAR, |key| key.ease);
+                .key_at(property, at)
+                .map(|key| key.ease)
+                .or_else(|| self.keys_on(property).rfind(|key| key.at < at).map(|key| key.ease))
+                .unwrap_or(KeyEase::LINEAR);
             self.set_key(property, at, value, ease);
             return;
         }

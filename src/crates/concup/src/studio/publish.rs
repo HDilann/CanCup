@@ -415,7 +415,24 @@ impl Studio {
         self.publish_speed_ramp(app, models);
         let rows = self.key_rows();
         keys.set_available(!rows.is_empty());
+        let (all_here, any_here) = self.transform_key_all_state();
+        keys.set_all_here(all_here);
+        keys.set_any_here(any_here);
         sync(&models.key_rows, rows);
+        sync(
+            &models.curve_presets,
+            self.custom_curve_presets
+                .iter()
+                .map(|preset| CurvePresetData {
+                    name: preset.name.as_str().into(),
+                    x1: preset.x1,
+                    y1: preset.y1,
+                    x2: preset.x2,
+                    y2: preset.y2,
+                    custom: true,
+                })
+                .collect(),
+        );
         let fonts = Some(self.fonts_fingerprint());
         let searched = Some({
             use std::hash::{Hash, Hasher};

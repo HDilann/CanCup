@@ -150,6 +150,13 @@ impl Monitor {
     /// fresh full-resolution decodes, and evicts the cached preview plan.
     pub fn clear_cache(&self) {
         self.pool.clear_cache();
+        self.invalidate_plan();
+    }
+
+    /// Evicts only the cached flattened preview plan without dropping decoded
+    /// frames in the reader pool, so transform/keyframe edits re-evaluate
+    /// immediately.
+    pub fn invalidate_plan(&self) {
         if let Ok(mut plan) = self.plan.lock() {
             *plan = None;
         }

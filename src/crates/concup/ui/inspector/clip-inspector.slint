@@ -12,6 +12,9 @@ import {
     SectionHeader,
 } from "../primitives/panel.slint";
 import { Button, Progress } from "../primitives/modal.slint";
+import { BezierEditor } from "../primitives/bezier-editor.slint";
+import { NumberField } from "../primitives/number-field.slint";
+import { Tip } from "../primitives/tooltip.slint";
 import { SegmentedControl } from "../primitives/segmented-control.slint";
 import { MotionPicker, MotionTiles } from "motion-picker.slint";
 import { Select } from "../primitives/select.slint";
@@ -51,7 +54,7 @@ import {
     SelectedClipData,
     SelectedTransitionData,
 } from "../timeline/model.slint";
-import { KeyEditor, KeyRowData, KeyMarkData } from "../workspace/keyframes-pane.slint";
+import { CurvePresetData, KeyEditor, KeyRowData, KeyMarkData } from "../workspace/keyframes-pane.slint";
 
 // The editor's clip inspector: one panel, three tabs. Adjust is direct
 // controls; Effects and Audio are each a PresetStack over their chain. A
@@ -1461,38 +1464,177 @@ export component SpeedPanel inherits VerticalLayout {
     }
 }
 
+component CurvePresetCard inherits VerticalLayout {
+    in property <string> label;
+    in property <float> x1: 0;
+    in property <float> y1: 0;
+    in property <float> x2: 1;
+    in property <float> y2: 1;
+    in property <bool> is-custom-button;
+    in property <bool> active;
+    in property <bool> deletable;
+    in property <bool> enabled: true;
+
+    callback clicked();
+    callback deleted();
+
+    spacing: 4px;
+    horizontal-stretch: 1;
+
+    card := Rectangle {
+        height: 48px;
+        border-radius: 8px;
+        background: #0A0A0A;
+        border-width: root.active ? 1.5px : 1px;
+        border-color: root.active ? #FFD60A : (touch.has-hover && root.enabled ? #3A3A3A : #1F1F1F);
+        opacity: root.enabled || root.is-custom-button ? 1.0 : 0.45;
+        clip: true;
+
+        property <float> min-y: Math.min(0, Math.min(root.y1, root.y2));
+        property <float> max-y: Math.max(1, Math.max(root.y1, root.y2));
+        property <float> span-y: Math.max(1.0, self.max-y - self.min-y);
+        property <length> pad: 9px;
+        property <length> inner-w: Math.max(1px, card.width - 2 * card.pad);
+        property <length> inner-h: Math.max(1px, card.height - 2 * card.pad);
+
+        pure function px(v: float) -> length {
+            return card.pad + v * card.inner-w;
+        }
+        pure function py(v: float) -> length {
+            return card.pad + ((card.max-y - v) / card.span-y) * card.inner-h;
+        }
+
+        if root.is-custom-button: Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            glyph: Glyph.sliders;
+            size: 20px;
+            tint: #FFD60A;
+        }
+
+        if !root.is-custom-button: Path {
+            width: card.width;
+            height: card.height;
+            viewbox-width: card.width / 1px;
+            viewbox-height: card.height / 1px;
+            stroke: #FFD60A;
+            stroke-width: 1.75px;
+            stroke-line-cap: round;
+
+            MoveTo { x: card.px(0) / 1px; y: card.py(0) / 1px; }
+            CubicTo {
+                control-1-x: card.px(root.x1) / 1px;
+                control-1-y: card.py(root.y1) / 1px;
+                control-2-x: card.px(root.x2) / 1px;
+                control-2-y: card.py(root.y2) / 1px;
+                x: card.px(1) / 1px;
+                y: card.py(1) / 1px;
+            }
+        }
+
+        if !root.is-custom-button: Rectangle {
+            x: card.px(0) - 2.5px;
+            y: card.py(0) - 2.5px;
+            width: 5px;
+            height: 5px;
+            border-radius: 2.5px;
+            background: #FFD60A;
+        }
+
+        if !root.is-custom-button: Rectangle {
+            x: card.px(1) - 2.5px;
+            y: card.py(1) - 2.5px;
+            width: 5px;
+            height: 5px;
+            border-radius: 2.5px;
+            background: #FFD60A;
+        }
+
+        touch := TouchArea {
+            enabled: root.enabled || root.is-custom-button;
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+
+        if root.deletable: Rectangle {
+            x: parent.width - 15px;
+            y: 2px;
+            width: 13px;
+            height: 13px;
+            border-radius: 6.5px;
+            background: del-touch.has-hover ? #2A2A2A : #141414;
+
+            Icon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                glyph: Glyph.close;
+                size: 8px;
+                tint: Theme.fg-dim;
+            }
+
+            del-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.deleted(); }
+            }
+        }
+    }
+
+    Text {
+        text: root.label;
+        color: root.active ? #FFD60A : Theme.fg-dim;
+        font-size: 10px;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+}
+
 export component InlineKeyRow inherits Rectangle {
     in property <string> label;
     in property <ClipField> field;
     in property <KeyRowData> row-data;
+    in property <bool> selected;
     in property <[string]> ease-options: ["Linear", "Ease In", "Ease Out", "Ease In-Out", "Cubic Spline"];
     in-out property <int> ease-choice: 0;
 
+    callback select-track();
+
     property <ClipKeyData> state: Keyframes.row(root.field);
 
-    height: 48px;
+    height: 40px;
+    border-radius: Theme.r-sm;
+    background: root.selected ? #161820 : Colors.transparent;
 
     VerticalLayout {
-        padding-top: 4px;
-        padding-bottom: 4px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        padding-left: 4px;
+        padding-right: 4px;
         spacing: 4px;
 
         HorizontalLayout {
-            spacing: 6px;
+            spacing: 5px;
 
-            Text {
-                text: root.label;
-                color: Theme.fg;
-                font-size: Theme.fs-sm;
-                vertical-alignment: center;
-                width: 78px;
-                overflow: elide;
+            Rectangle {
+                width: 74px;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.label;
+                    color: root.selected ? #FFD60A : Theme.fg;
+                    font-size: Theme.fs-sm;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.select-track(); }
+                }
             }
 
             KeyButton {
                 glyph: Glyph.chevron-left;
                 enabled: Keyframes.available && root.state.prev;
-                clicked => { Keyframes.step(root.field, -1); }
+                clicked => { root.select-track(); Keyframes.step(root.field, -1); }
             }
 
             KeyButton {
@@ -1500,29 +1642,29 @@ export component InlineKeyRow inherits Rectangle {
                 filled: root.state.here;
                 enabled: Keyframes.available;
                 tint: root.state.here || root.state.keyed ? Theme.accent : Theme.fg-dim;
-                clicked => { Keyframes.toggle(root.field); }
+                clicked => { root.select-track(); Keyframes.toggle(root.field); }
             }
 
             KeyButton {
                 glyph: Glyph.chevron-right;
                 enabled: Keyframes.available && root.state.next;
-                clicked => { Keyframes.step(root.field, 1); }
+                clicked => { root.select-track(); Keyframes.step(root.field, 1); }
             }
 
             IconButton {
                 glyph: Glyph.close;
                 enabled: Keyframes.available && root.state.keyed;
                 label: I18n.t("common.delete");
-                clicked => { Keyframes.clear(root.field); }
+                clicked => { root.select-track(); Keyframes.clear(root.field); }
             }
 
             lane := Rectangle {
                 horizontal-stretch: 1;
                 height: 18px;
-                background: Theme.well;
+                background: #0A0A0A;
                 border-radius: Theme.r-xs;
                 border-width: 1px;
-                border-color: Theme.line;
+                border-color: root.selected ? #3A3A3A : #1F1F1F;
                 clip: true;
 
                 Rectangle {
@@ -1542,7 +1684,9 @@ export component InlineKeyRow inherits Rectangle {
                 }
 
                 for key in root.row-data.keys: TouchArea {
-                    x: 6px + key.at * Math.max(1px, lane.width - 12px) - 6px;
+                    property <bool> dragging;
+                    property <float> drag-at: key.at;
+                    x: 6px + (self.dragging ? self.drag-at : key.at) * Math.max(1px, lane.width - 12px) - 6px;
                     y: (parent.height - 14px) / 2;
                     width: 12px;
                     height: 14px;
@@ -1561,30 +1705,38 @@ export component InlineKeyRow inherits Rectangle {
                         stroke-width: 1.5px;
                     }
 
-                    clicked => {
-                        KeyEditor.jump(key.at);
+                    pointer-event(event) => {
+                        if (event.button == PointerEventButton.left) {
+                            if (event.kind == PointerEventKind.down) {
+                                root.select-track();
+                                self.dragging = true;
+                                self.drag-at = key.at;
+                            } else if (event.kind == PointerEventKind.up && self.dragging) {
+                                self.dragging = false;
+                                if (Math.abs(self.drag-at - key.at) > 0.002) {
+                                    KeyEditor.move-key(root.field, "", key.at, self.drag-at);
+                                } else {
+                                    KeyEditor.jump(key.at);
+                                }
+                            }
+                        }
+                    }
+
+                    moved => {
+                        if (self.dragging && lane.width > 12px) {
+                            self.drag-at = Math.max(0, Math.min(1,
+                                (self.x + self.mouse-x - 6px) / (lane.width - 12px)));
+                        }
                     }
                 }
 
                 TouchArea {
                     clicked => {
+                        root.select-track();
                         if (lane.width > 12px) {
                             KeyEditor.jump(Math.max(0, Math.min(1, (self.mouse-x - 6px) / (lane.width - 12px))));
                         }
                     }
-                }
-            }
-
-            Select {
-                width: 96px;
-                options: root.ease-options;
-                current <=> root.ease-choice;
-                changed(index) => {
-                    if (index == 0) { KeyEditor.set-ease(root.field, "", KeyEditor.at, 0, 0, 1, 1); }
-                    else if (index == 1) { KeyEditor.set-ease(root.field, "", KeyEditor.at, 0.42, 0, 1, 1); }
-                    else if (index == 2) { KeyEditor.set-ease(root.field, "", KeyEditor.at, 0, 0, 0.58, 1); }
-                    else if (index == 3) { KeyEditor.set-ease(root.field, "", KeyEditor.at, 0.42, 0, 0.58, 1); }
-                    else if (index == 4) { KeyEditor.set-ease(root.field, "", KeyEditor.at, 0.25, 0.1, 0.25, 1.0); }
                 }
             }
         }
@@ -1592,7 +1744,7 @@ export component InlineKeyRow inherits Rectangle {
         Rectangle {
             height: 1px;
             background: Theme.line;
-            opacity: 0.4;
+            opacity: 0.35;
         }
     }
 }
@@ -1624,7 +1776,10 @@ export component VideoPanel inherits VerticalLayout {
     /// at the bottom of the tab: where a clip sits, how big and how fast
     /// are what a cut is set up with first. A still has no rate.
     in property <bool> with-speed;
+    in property <int> jump-token;
+    in property <string> jump-section;
 
+    callback scroll-to(y: length);
     callback set(field: ClipField, value: float);
     /// A control gesture finished: the accumulated change becomes one command.
     callback commit();
@@ -1772,8 +1927,74 @@ export component VideoPanel inherits VerticalLayout {
         I18n.t("clipInspector.darken")
     ];
 
-    init => { root.seed(); }
-    changed selected => { root.seed(); }
+    property <ClipField> active-key-field: ClipField.scale;
+    property <bool> custom-curve-open;
+    property <float> curve-x1: 0.42;
+    property <float> curve-y1: 0.0;
+    property <float> curve-x2: 0.58;
+    property <float> curve-y2: 1.0;
+    property <string> preset-name;
+
+    pure function key-row-index(field: ClipField) -> int {
+        return KeyEditor.rows.length > 0 && KeyEditor.rows[0].field == field ? 0
+            : KeyEditor.rows.length > 1 && KeyEditor.rows[1].field == field ? 1
+            : KeyEditor.rows.length > 2 && KeyEditor.rows[2].field == field ? 2
+            : KeyEditor.rows.length > 3 && KeyEditor.rows[3].field == field ? 3
+            : KeyEditor.rows.length > 4 && KeyEditor.rows[4].field == field ? 4
+            : KeyEditor.rows.length > 5 && KeyEditor.rows[5].field == field ? 5
+            : KeyEditor.rows.length > 6 && KeyEditor.rows[6].field == field ? 6
+            : KeyEditor.rows.length > 7 && KeyEditor.rows[7].field == field ? 7
+            : KeyEditor.rows.length > 8 && KeyEditor.rows[8].field == field ? 8
+            : KeyEditor.rows.length > 9 && KeyEditor.rows[9].field == field ? 9
+            : -1;
+    }
+
+    pure function has-ease-target() -> bool {
+        return root.key-row-index(root.active-key-field) >= 0
+            && KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index >= 0;
+    }
+
+    pure function ease-match(x1: float, y1: float, x2: float, y2: float) -> bool {
+        return Math.abs(root.curve-x1 - x1) < 0.015
+            && Math.abs(root.curve-y1 - y1) < 0.015
+            && Math.abs(root.curve-x2 - x2) < 0.015
+            && Math.abs(root.curve-y2 - y2) < 0.015;
+    }
+
+    function sync-curve-from-active() {
+        if (root.has-ease-target()) {
+            root.curve-x1 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].x1;
+            root.curve-y1 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].y1;
+            root.curve-x2 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].x2;
+            root.curve-y2 = KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].y2;
+        }
+    }
+
+    function apply-curve(x1: float, y1: float, x2: float, y2: float) {
+        root.curve-x1 = x1;
+        root.curve-y1 = y1;
+        root.curve-x2 = x2;
+        root.curve-y2 = y2;
+        if (root.has-ease-target()) {
+            KeyEditor.set-ease(
+                root.active-key-field,
+                "",
+                KeyEditor.rows[root.key-row-index(root.active-key-field)].keys[KeyEditor.rows[root.key-row-index(root.active-key-field)].ease-index].at,
+                x1, y1, x2, y2
+            );
+        }
+    }
+
+    function maybe-jump() {
+        if (root.jump-section == "Keyframes") {
+            inline-kf.open = true;
+            root.scroll-to(inline-kf-section.y);
+        }
+    }
+
+    init => { root.seed(); root.sync-curve-from-active(); root.maybe-jump(); }
+    changed selected => { root.seed(); root.sync-curve-from-active(); }
+    changed jump-token => { root.maybe-jump(); }
 
     Section {
         first: true;
@@ -1784,6 +2005,24 @@ export component VideoPanel inherits VerticalLayout {
             HelpButton {
                 text: I18n.t("clipInspector.scalePositionFractionsOutput");
             }
+            Rectangle {
+                width: 17px;
+                height: 17px;
+                all-key-btn := KeyButton {
+                    glyph: Glyph.keyframe;
+                    filled: Keyframes.all-here;
+                    enabled: Keyframes.available;
+                    tint: Keyframes.all-here || Keyframes.any-here ? Theme.accent : Theme.fg-dim;
+                    clicked => { Keyframes.toggle-all(); }
+                }
+                Tip {
+                    text: Keyframes.all-here
+                        ? "Remove All Transform Keyframes"
+                        : "Select All (Keyframe All Transform Properties)";
+                    active: all-key-btn.has-hover;
+                }
+            }
+            Rectangle { width: 18px; }
         }
 
         if transform.open: SectionBody {
@@ -1973,7 +2212,7 @@ export component VideoPanel inherits VerticalLayout {
         }
     }
 
-    if root.selected.kind == ClipKind.video || root.selected.kind == ClipKind.image: Section {
+    if root.selected.kind == ClipKind.video || root.selected.kind == ClipKind.image || root.selected.kind == ClipKind.shape: inline-kf-section := Section {
         inline-kf := SectionHeader {
             title: I18n.t("common.keyframes");
             collapsible: true;
@@ -1986,15 +2225,335 @@ export component VideoPanel inherits VerticalLayout {
                     || row.field == ClipField.offset-x
                     || row.field == ClipField.offset-y
                     || row.field == ClipField.rotation
+                    || row.field == ClipField.stretch-x
+                    || row.field == ClipField.stretch-y
                     || row.field == ClipField.opacity;
                 visible: self.is-target;
-                height: self.is-target ? 48px : 0px;
+                height: self.is-target ? 40px : 0px;
                 clip: true;
 
                 InlineKeyRow {
                     label: row.label;
                     field: row.field;
                     row-data: row;
+                    selected: root.active-key-field == row.field;
+                    select-track => {
+                        root.active-key-field = row.field;
+                        root.sync-curve-from-active();
+                    }
+                }
+            }
+
+            // Visual Keyframe Curve Presets + Custom Curve Editor
+            Rectangle {
+                background: #0A0A0A;
+                border-width: 1px;
+                border-color: #1F1F1F;
+                border-radius: Theme.r;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: "Curve";
+                            color: Theme.fg;
+                            font-size: Theme.fs-sm;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: root.has-ease-target()
+                                ? "Segment active"
+                                : "Add 2+ keyframes on selected track to apply curve";
+                            color: root.has-ease-target() ? #FFD60A : Theme.fg-dim;
+                            font-size: Theme.fs-xs;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                    }
+
+                    // Row 1: Original, Custom, Ease, EaseIn
+                    HorizontalLayout {
+                        spacing: 6px;
+                        CurvePresetCard {
+                            label: "Original";
+                            x1: 0; y1: 0; x2: 1; y2: 1;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0, 0, 1, 1);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0, 0, 1, 1); }
+                        }
+                        CurvePresetCard {
+                            label: "Custom";
+                            is-custom-button: true;
+                            active: root.custom-curve-open;
+                            clicked => { root.custom-curve-open = !root.custom-curve-open; root.sync-curve-from-active(); }
+                        }
+                        CurvePresetCard {
+                            label: "Ease";
+                            x1: 0.42; y1: 0; x2: 0.58; y2: 1;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0.42, 0, 0.58, 1);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0.42, 0, 0.58, 1); }
+                        }
+                        CurvePresetCard {
+                            label: "EaseIn";
+                            x1: 0.42; y1: 0; x2: 1; y2: 1;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0.42, 0, 1, 1);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0.42, 0, 1, 1); }
+                        }
+                    }
+
+                    // Row 2: EaseOut, Cubic, CubicIn, CubicOut
+                    HorizontalLayout {
+                        spacing: 6px;
+                        CurvePresetCard {
+                            label: "EaseOut";
+                            x1: 0; y1: 0; x2: 0.58; y2: 1;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0, 0, 0.58, 1);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0, 0, 0.58, 1); }
+                        }
+                        CurvePresetCard {
+                            label: "Cubic";
+                            x1: 0.65; y1: 0; x2: 0.35; y2: 1;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0.65, 0, 0.35, 1);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0.65, 0, 0.35, 1); }
+                        }
+                        CurvePresetCard {
+                            label: "CubicIn";
+                            x1: 0.32; y1: 0; x2: 0.67; y2: 0;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0.32, 0, 0.67, 0);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0.32, 0, 0.67, 0); }
+                        }
+                        CurvePresetCard {
+                            label: "CubicOut";
+                            x1: 0.33; y1: 1; x2: 0.68; y2: 1;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0.33, 1, 0.68, 1);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0.33, 1, 0.68, 1); }
+                        }
+                    }
+
+                    // Row 3: Quart, QuartIn, QuartOut, Quad Ease
+                    HorizontalLayout {
+                        spacing: 6px;
+                        CurvePresetCard {
+                            label: "Quart";
+                            x1: 0.76; y1: 0; x2: 0.24; y2: 1;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0.76, 0, 0.24, 1);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0.76, 0, 0.24, 1); }
+                        }
+                        CurvePresetCard {
+                            label: "QuartIn";
+                            x1: 0.50; y1: 0; x2: 0.75; y2: 0;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0.50, 0, 0.75, 0);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0.50, 0, 0.75, 0); }
+                        }
+                        CurvePresetCard {
+                            label: "QuartOut";
+                            x1: 0.25; y1: 1; x2: 0.50; y2: 1;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0.25, 1, 0.50, 1);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0.25, 1, 0.50, 1); }
+                        }
+                        CurvePresetCard {
+                            label: "Quad Ease";
+                            x1: 0.45; y1: 0; x2: 0.55; y2: 1;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0.45, 0, 0.55, 1);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0.45, 0, 0.55, 1); }
+                        }
+                    }
+
+                    // Row 4: Rebound in, Circ (+ spacers for 4-col alignment)
+                    HorizontalLayout {
+                        spacing: 6px;
+                        CurvePresetCard {
+                            label: "Rebound in";
+                            x1: 0.36; y1: 0; x2: 0.66; y2: -0.56;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0.36, 0, 0.66, -0.56);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0.36, 0, 0.66, -0.56); }
+                        }
+                        CurvePresetCard {
+                            label: "Circ";
+                            x1: 0.85; y1: 0; x2: 0.15; y2: 1;
+                            enabled: root.has-ease-target();
+                            active: !root.custom-curve-open && root.ease-match(0.85, 0, 0.15, 1);
+                            clicked => { root.custom-curve-open = false; root.apply-curve(0.85, 0, 0.15, 1); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    // Saved User Custom Presets
+                    if KeyEditor.custom-presets.length > 0: VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: "Saved Presets";
+                            color: Theme.fg-dim;
+                            font-size: Theme.fs-xs;
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for preset[idx] in KeyEditor.custom-presets: CurvePresetCard {
+                                label: preset.name;
+                                x1: preset.x1;
+                                y1: preset.y1;
+                                x2: preset.x2;
+                                y2: preset.y2;
+                                deletable: true;
+                                enabled: root.has-ease-target();
+                                active: !root.custom-curve-open
+                                    && root.ease-match(preset.x1, preset.y1, preset.x2, preset.y2);
+                                clicked => {
+                                    root.custom-curve-open = false;
+                                    root.apply-curve(preset.x1, preset.y1, preset.x2, preset.y2);
+                                }
+                                deleted => {
+                                    KeyEditor.delete-curve-preset(idx);
+                                }
+                            }
+                        }
+                    }
+
+                    // Interactive Custom Curve Editor + Save Preset
+                    if root.custom-curve-open: VerticalLayout {
+                        spacing: 8px;
+
+                        BezierEditor {
+                            height: 165px;
+                            overshoot: 0.6;
+                            bg: #0A0A0A;
+                            frame-border: #1F1F1F;
+                            accent: #FFD60A;
+                            enabled: root.has-ease-target();
+                            x1 <=> root.curve-x1;
+                            y1 <=> root.curve-y1;
+                            x2 <=> root.curve-x2;
+                            y2 <=> root.curve-y2;
+                            changed => {
+                                root.apply-curve(root.curve-x1, root.curve-y1, root.curve-x2, root.curve-y2);
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            NumberField {
+                                prefix: "X1";
+                                value <=> root.curve-x1;
+                                minimum: 0; maximum: 1; step: 0.02; precision: 2;
+                                horizontal-stretch: 1;
+                                changed(v) => { root.apply-curve(v, root.curve-y1, root.curve-x2, root.curve-y2); }
+                            }
+                            NumberField {
+                                prefix: "Y1";
+                                value <=> root.curve-y1;
+                                minimum: -0.6; maximum: 1.6; step: 0.02; precision: 2;
+                                horizontal-stretch: 1;
+                                changed(v) => { root.apply-curve(root.curve-x1, v, root.curve-x2, root.curve-y2); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            NumberField {
+                                prefix: "X2";
+                                value <=> root.curve-x2;
+                                minimum: 0; maximum: 1; step: 0.02; precision: 2;
+                                horizontal-stretch: 1;
+                                changed(v) => { root.apply-curve(root.curve-x1, root.curve-y1, v, root.curve-y2); }
+                            }
+                            NumberField {
+                                prefix: "Y2";
+                                value <=> root.curve-y2;
+                                minimum: -0.6; maximum: 1.6; step: 0.02; precision: 2;
+                                horizontal-stretch: 1;
+                                changed(v) => { root.apply-curve(root.curve-x1, root.curve-y1, root.curve-x2, v); }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 28px;
+                                background: #141414;
+                                border-width: 1px;
+                                border-color: #1F1F1F;
+                                border-radius: Theme.r-sm;
+
+                                if root.preset-name == "": Text {
+                                    x: 8px;
+                                    width: parent.width - 16px;
+                                    height: parent.height;
+                                    text: "Preset name...";
+                                    color: Theme.fg-dim;
+                                    font-size: Theme.fs-sm;
+                                    vertical-alignment: center;
+                                }
+
+                                TextInput {
+                                    x: 8px;
+                                    width: parent.width - 16px;
+                                    height: parent.height;
+                                    text <=> root.preset-name;
+                                    color: Theme.fg;
+                                    font-size: Theme.fs-sm;
+                                    vertical-alignment: center;
+                                    accepted => {
+                                        KeyEditor.save-curve-preset(
+                                            root.preset-name,
+                                            root.curve-x1,
+                                            root.curve-y1,
+                                            root.curve-x2,
+                                            root.curve-y2
+                                        );
+                                        root.preset-name = "";
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 96px;
+                                height: 28px;
+                                border-radius: Theme.r-sm;
+                                background: save-touch.has-hover ? #FFE34D : #FFD60A;
+
+                                Text {
+                                    text: "+ Save Preset";
+                                    color: #0A0A0A;
+                                    font-size: Theme.fs-xs;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                save-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        KeyEditor.save-curve-preset(
+                                            root.preset-name,
+                                            root.curve-x1,
+                                            root.curve-y1,
+                                            root.curve-x2,
+                                            root.curve-y2
+                                        );
+                                        root.preset-name = "";
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

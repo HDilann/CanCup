@@ -603,6 +603,8 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             .set_rows(ModelRc::from(models.key_rows.clone()));
         app.global::<KeyEditor>()
             .set_rows(ModelRc::from(models.key_editor_rows.clone()));
+        app.global::<KeyEditor>()
+            .set_custom_presets(ModelRc::from(models.curve_presets.clone()));
         let ramp = app.global::<SpeedRamp>();
         ramp.set_points(ModelRc::from(models.ramp_points.clone()));
         ramp.set_selected(ModelRc::from(models.curve_selected.clone()));
@@ -920,6 +922,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.set_compact(width < studio::COMPACT_WIDTH);
     }));
     editor.on_dock_set(on_dock!(|state, seat: i32, kind: PaneKind| {
+        if kind == PaneKind::Keyframes {
+            return;
+        }
         let Some(path) = state.dock.leaf_path(seat.max(0) as usize) else {
             return;
         };
@@ -956,14 +961,15 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.dock.remove_leaf(&from_path);
     }));
     editor.on_dock_add(on_dock!(|state, kind: PaneKind| {
+        if kind == PaneKind::Keyframes {
+            return;
+        }
         add_pane(&mut state, kind);
     }));
-    // Not on a phone or in the compact dock: there the two seats are the
-    // monitor and the timeline, and a third would squeeze both.
+    // Open the Inspector's "Video -> Basic" tab and jump to the embedded
+    // Inline Keyframes section instead of spawning a separate Keyframes pane.
     editor.on_key_mark_opened(on_dock!(|state| {
-        if !state.compact && !state.meters.phone && !state.dock.contains(PaneKind::Keyframes) {
-            add_pane(&mut state, PaneKind::Keyframes);
-        }
+        state.open_inline_keyframes();
     }));
     editor.on_dock_remove(on_dock!(|state, seat: i32| {
         let Some(path) = state.dock.leaf_path(seat.max(0) as usize) else {
@@ -1379,6 +1385,9 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         keys.on_toggle(on_lanes!(|state, field: ClipField| {
             state.toggle_key(field);
         }));
+        keys.on_toggle_all(on_lanes!(|state| {
+            state.toggle_all_transform_keys();
+        }));
         keys.on_step(on_lanes!(|state, field: ClipField, delta: i32| {
             state.step_key(field, delta);
         }));
@@ -1485,6 +1494,17 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                                       x2: f32,
                                       y2: f32| {
             state.set_key_ease(field, param.as_str(), at, [x1, y1, x2, y2]);
+        }));
+        editor.on_save_curve_preset(on_window!(|state,
+                                               name: SharedString,
+                                               x1: f32,
+                                               y1: f32,
+                                               x2: f32,
+                                               y2: f32| {
+            state.save_curve_preset(name.as_str(), x1, y1, x2, y2);
+        }));
+        editor.on_delete_curve_preset(on_window!(|state, index: i32| {
+            state.delete_curve_preset(index);
         }));
         editor.on_drag_key(on_lanes!(
             |state, field: ClipField, param: SharedString, from: f32, to: f32, value: f32| {

@@ -15,6 +15,9 @@ export component BezierEditor inherits Rectangle {
     /// how far past 0..1 the handles may travel on the y axis
     in property <float> overshoot: 0.3;
     in property <bool> enabled: true;
+    in property <color> bg: Theme.well;
+    in property <color> frame-border: Theme.line;
+    in property <color> accent: Theme.accent;
 
     callback changed();
 
@@ -27,9 +30,9 @@ export component BezierEditor inherits Rectangle {
     min-height: 190px;
     min-width: 200px;
     horizontal-stretch: 1;
-    background: Theme.well;
+    background: root.bg;
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: root.frame-border;
     border-radius: Theme.r;
     clip: true;
     opacity: root.enabled ? 1.0 : 0.45;
@@ -101,7 +104,7 @@ export component BezierEditor inherits Rectangle {
         height: root.height;
         viewbox-width: root.width / 1px;
         viewbox-height: root.height / 1px;
-        stroke: Theme.accent;
+        stroke: root.accent;
         stroke-width: 2px;
         stroke-line-cap: round;
 
@@ -123,7 +126,7 @@ export component BezierEditor inherits Rectangle {
         width: 8px;
         height: 8px;
         border-radius: 4px;
-        background: Theme.accent;
+        background: root.accent;
     }
     Rectangle {
         x: root.to-x(1) - 4px;
@@ -131,7 +134,7 @@ export component BezierEditor inherits Rectangle {
         width: 8px;
         height: 8px;
         border-radius: 4px;
-        background: Theme.accent;
+        background: root.accent;
     }
 
     // Each handle keeps its own focus scope, so Tab walks the two control
@@ -193,7 +196,7 @@ export component BezierEditor inherits Rectangle {
         width: self.lit ? 14px : 10px;
         height: self.width;
         border-radius: self.width / 2;
-        background: Theme.accent;
+        background: root.accent;
         border-width: 1.5px;
         border-color: fs1.has-focus ? Theme.clip-ink : Theme.panel;
         animate width { duration: 120ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
@@ -205,7 +208,7 @@ export component BezierEditor inherits Rectangle {
         width: self.lit ? 14px : 10px;
         height: self.width;
         border-radius: self.width / 2;
-        background: Theme.accent;
+        background: root.accent;
         border-width: 1.5px;
         border-color: fs2.has-focus ? Theme.clip-ink : Theme.panel;
         animate width { duration: 120ms; easing: cubic-bezier(0.4, 0, 0.2, 1); }
