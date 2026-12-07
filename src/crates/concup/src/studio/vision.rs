@@ -925,6 +925,120 @@ impl Studio {
         self.notify(&t("studio.enhancedClipNowShows"), false);
     }
 
+    /// The first Video/Image item currently selected in the Media Library, if any.
+    pub fn selected_replacement_media(&self) -> Option<model::MediaItem> {
+        let project = self.project();
+        self.media
+            .picked_in_order(project)
+            .into_iter()
+            .filter_map(|id| project.media_by_id(&id))
+            .find(|media| matches!(media.kind, model::MediaKind::Video | model::MediaKind::Image))
+            .cloned()
+    }
+
+    fn replace_clip_with_item(
+        &mut self,
+        id: &str,
+        item: concup_project::commands::NewMedia,
+        label: &str,
+    ) {
+        let Some((track_id, kind)) = self.clip(id).map(|clip| (clip.track_id.clone(), clip.kind))
+        else {
+            return;
+        };
+        if self.locked(&track_id)
+            || !matches!(kind, model::ClipKind::Video | model::ClipKind::Image)
+        {
+            return;
+        }
+        if !matches!(item.kind, model::MediaKind::Video | model::MediaKind::Image) {
+            self.notify("Replacement must be a video or image file", true);
+            return;
+        }
+        if self
+            .apply(Command::ReplaceClipMedia {
+                clip_id: id.to_owned(),
+                item,
+                source_start: Some(0.0),
+                enhanced: false,
+                offset: 0.0,
+            })
+            .is_some()
+        {
+            self.host.monitor.clear_cache();
+            self.host.monitor.invalidate_plan();
+            self.request_media_art();
+            self.request_preview();
+            self.notify(&format!("Replaced clip with {label}"), false);
+        }
+    }
+
+    /// Opens a native file picker to replace a Video/Image clip's media source
+    /// while preserving timeline position, duration, transform, keyframes, and effects.
+    pub fn replace_clip_with_picker(&mut self, clip_id: String) {
+        let Some((track_id, kind)) = self
+            .clip(&clip_id)
+            .map(|clip| (clip.track_id.clone(), clip.kind))
+        else {
+            return;
+        };
+        if self.locked(&track_id)
+            || !matches!(kind, model::ClipKind::Video | model::ClipKind::Image)
+        {
+            return;
+        }
+        crate::host::pick_files_then(
+            "Replace Clip",
+            Some((
+                "Video & Image",
+                &[
+                    "mp4", "mov", "mkv", "avi", "webm", "m4v", "png", "jpg", "jpeg", "webp",
+                ],
+            )),
+            move |studio, _, _, paths| {
+                let Some(path) = paths.into_iter().next() else {
+                    return;
+                };
+                match media::probe(&path.to_string_lossy()) {
+                    Ok(summary) => {
+                        let item = summary.to_new_media();
+                        let label = item.name.clone();
+                        studio.replace_clip_with_item(&clip_id, item, &label);
+                    }
+                    Err(error) => {
+                        studio.notify(&format!("Could not read media: {error}"), true);
+                    }
+                }
+            },
+        );
+    }
+
+    /// Replaces a Video/Image clip's media source with the currently selected
+    /// compatible item in the Media Library.
+    pub fn replace_clip_with_selected_media(&mut self, clip_id: String) {
+        let Some(media) = self.selected_replacement_media() else {
+            return;
+        };
+        let label = media.name.clone();
+        let item = concup_project::commands::NewMedia {
+            path: media.path,
+            name: media.name,
+            duration: media.duration,
+            kind: media.kind,
+            width: media.width,
+            height: media.height,
+            frame_rate: media.frame_rate,
+            frame_rate_fraction: media.frame_rate_fraction,
+            video_codec: media.video_codec,
+            audio_codec: media.audio_codec,
+            has_audio: media.has_audio,
+            audio_tracks: media.audio_tracks,
+            origin: media.origin,
+            color_space: media.color_space,
+        };
+        self.replace_clip_with_item(&clip_id, item, &label);
+    }
+
     /// The Mode row: 0 off, 1 automatic, 2 custom. The chroma rows are the
     /// inspector's own business, on the chain.
     pub fn cutout_mode(&mut self, mode: i32) {

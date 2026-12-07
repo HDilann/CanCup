@@ -67,6 +67,8 @@ struct Vertex {
     shape_a: [f32; 4],
     shape_b: [f32; 4],
     shape_c: [f32; 4],
+    /// `[layer_width_px, layer_height_px, corner_radius_pct]` for SDF rounded corners.
+    corner: [f32; 3],
 }
 
 /// Vertex data as raw bytes. `Vertex` is `repr(C)` and all `f32`, so its byte
@@ -257,6 +259,7 @@ struct VsIn {
     @location(7) shape_a: vec4<f32>,
     @location(8) shape_b: vec4<f32>,
     @location(9) shape_c: vec4<f32>,
+    @location(10) corner: vec3<f32>,
 }
 
 struct VsOut {
@@ -270,6 +273,7 @@ struct VsOut {
     @location(6) @interpolate(flat) shape_a: vec4<f32>,
     @location(7) @interpolate(flat) shape_b: vec4<f32>,
     @location(8) @interpolate(flat) shape_c: vec4<f32>,
+    @location(9) @interpolate(flat) corner: vec3<f32>,
 }
 
 @vertex
@@ -285,6 +289,7 @@ fn vs_main(in: VsIn) -> VsOut {
     out.shape_a = in.shape_a;
     out.shape_b = in.shape_b;
     out.shape_c = in.shape_c;
+    out.corner = in.corner;
     return out;
 }
 
@@ -306,7 +311,16 @@ fn shade(in: VsOut) -> vec4<f32> {
     let kept = select(0.0, 1.0, in.pic.x < in.edges.x && in.pic.x >= in.edges.y);
     // The shape mask, multiplied in with the matte, the wipes and the rest.
     let shaped = mask_coverage(in.shape_a, in.shape_b, in.shape_c, in.pic);
-    let alpha = colour.a * in.opacity * mask.a * kept * shaped;
+    var rounded = 1.0;
+    if (in.corner.z > 0.0) {
+        let size = max(in.corner.xy, vec2<f32>(1.0, 1.0));
+        let half = size * 0.5;
+        let radius = clamp(in.corner.z, 0.0, 100.0) * 0.01 * min(half.x, half.y);
+        let p = (in.pic - vec2<f32>(0.5, 0.5)) * size;
+        let d = mask_box(p, half, radius);
+        rounded = 1.0 - smoothstep(-0.75, 0.75, d);
+    }
+    let alpha = colour.a * in.opacity * mask.a * kept * shaped * rounded;
     // The fades: the colour scaled and offset.
     let shaded = colour.rgb * in.scale + in.offset;
     return vec4<f32>(shaded, alpha);
@@ -1782,7 +1796,8 @@ impl WgpuCompositor {
             attributes: &wgpu::vertex_attr_array![
                 0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Float32,
                 4 => Float32x3, 5 => Float32x2, 6 => Float32x2,
-                7 => Float32x4, 8 => Float32x4, 9 => Float32x4
+                7 => Float32x4, 8 => Float32x4, 9 => Float32x4,
+                10 => Float32x3
             ],
         };
 
@@ -2371,6 +2386,7 @@ impl WgpuCompositor {
             opacity,
             layer.shading(),
             layer.shape_uniform(&geometry),
+            layer.corner_radius,
             plan.width,
             plan.height,
         ));
@@ -2507,6 +2523,7 @@ impl WgpuCompositor {
                 shape_a: MaskUniform::NONE.a,
                 shape_b: MaskUniform::NONE.b,
                 shape_c: MaskUniform::NONE.c,
+                corner: [0.0; 3],
             }
         };
         let vertices = [
@@ -2550,6 +2567,7 @@ impl WgpuCompositor {
             shape_a: MaskUniform::NONE.a,
             shape_b: MaskUniform::NONE.b,
             shape_c: MaskUniform::NONE.c,
+            corner: [0.0; 3],
         };
         vertices.extend_from_slice(&[
             corner(-1.0, 1.0, 0.0, 0.0),
@@ -4188,6 +4206,7 @@ impl WgpuCompositor {
         opacity: f32,
         shading: Shading,
         shape: MaskUniform,
+        corner_radius: f32,
         out_width: u32,
         out_height: u32,
     ) -> [Vertex; 6] {
@@ -4195,6 +4214,11 @@ impl WgpuCompositor {
         let (centre_x, centre_y) = geometry.centre;
         let (sin, cos) = geometry.rotation.sin_cos();
         let (scale_x, scale_y) = geometry.scale;
+        let corner_param = [
+            fitted_w * scale_x.abs(),
+            fitted_h * scale_y.abs(),
+            corner_radius.clamp(0.0, 100.0),
+        ];
 
         let corner = |sx: f32, sy: f32, u: f32, v: f32| {
             // Picture-space offset from the centre, scaled per axis, then
@@ -4218,6 +4242,7 @@ impl WgpuCompositor {
                 shape_a: shape.a,
                 shape_b: shape.b,
                 shape_c: shape.c,
+                corner: corner_param,
             }
         };
 

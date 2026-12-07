@@ -270,6 +270,7 @@ pub struct Animation {
     /// clip - so it is a track here and not a second mechanism somewhere
     /// else. Nothing in the compositor reads it; the mixer does.
     pub volume: Track,
+    pub corner_radius: Track,
 }
 
 /// The keys of a mask's numbers; see [`ShapeMask`] for what each is.
@@ -389,6 +390,12 @@ impl Animation {
             && self.stretch_y.is_empty()
             && self.opacity.is_empty()
             && self.volume.is_empty()
+            && self.corner_radius.is_empty()
+    }
+
+    /// Corner radius percentage at clip fraction `x` (`0.0..=100.0`).
+    pub fn corner_radius_at(&self, base: f32, x: f64) -> f32 {
+        (base + self.corner_radius.value_at(x, 0.0) as f32).clamp(0.0, 100.0)
     }
 
     /// The clip's transform at `x`, a fraction of its length.

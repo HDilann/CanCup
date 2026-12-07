@@ -355,6 +355,7 @@ pub(crate) fn build_timeline(
             stretch_y: clip.stretch_y,
         };
         engine_clip.opacity = clip.opacity.clamp(0.0, 1.0) as f32;
+        engine_clip.corner_radius = clip.corner_radius.clamp(0.0, 100.0) as f32;
         // Quantised like every other time: the ramp must land on the same
         // frame grid the overlap does, or the dissolve ends a frame early.
         engine_clip.video_fade_in = quantise(clip.video_fade_in, rate);
@@ -499,7 +500,7 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
     if keys.is_empty() {
         return None;
     }
-    let mut tracks: [Vec<Key>; 8] = Default::default();
+    let mut tracks: [Vec<Key>; 9] = Default::default();
     for key in keys {
         let slot = match key.property.as_str() {
             "scale" => 0,
@@ -510,6 +511,7 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
             "stretchY" => 5,
             "opacity" => 6,
             "volume" => 7,
+            "cornerRadius" => 8,
             _ => continue,
         };
         let [x1, y1, x2, y2] = key.ease;
@@ -519,7 +521,7 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
             ease: Ease::new(x1, y1, x2, y2),
         });
     }
-    let [scale, x, y, rotation, wide, tall, opacity, volume] = tracks;
+    let [scale, x, y, rotation, wide, tall, opacity, volume, corner_radius] = tracks;
     let animation = Animation {
         scale: Track::new(scale),
         offset_x: Track::new(x),
@@ -529,6 +531,7 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
         stretch_y: Track::new(tall),
         opacity: Track::new(opacity),
         volume: Track::new(volume),
+        corner_radius: Track::new(corner_radius),
     };
     (!animation.is_empty()).then_some(animation)
 }

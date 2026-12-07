@@ -236,6 +236,8 @@ pub struct ExportClip {
     /// requests from a UI that predates it.
     #[serde(default = "unity")]
     pub opacity: f64,
+    #[serde(default)]
+    pub corner_radius: f64,
     /// On a [`ClipKind::Transition`], which transition and its knobs. On a
     /// picture, the transition on the cut into it the old way, which
     /// `resolve_transitions` makes a transition clip of its own.
@@ -423,6 +425,7 @@ impl ExportClip {
             stretch_x: 1.0,
             stretch_y: 1.0,
             opacity: 1.0,
+            corner_radius: 0.0,
             transition: None,
             stack_at: None,
             roles: Vec::new(),

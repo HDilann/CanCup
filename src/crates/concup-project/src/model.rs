@@ -1658,6 +1658,8 @@ pub enum KeyProperty {
     Opacity,
     /// `Clip::volume`.
     Volume,
+    /// `Clip::corner_radius`.
+    CornerRadius,
 }
 
 impl KeyProperty {
@@ -1673,6 +1675,7 @@ impl KeyProperty {
             KeyProperty::StretchY => "stretchY",
             KeyProperty::Opacity => "opacity",
             KeyProperty::Volume => "volume",
+            KeyProperty::CornerRadius => "cornerRadius",
         }
     }
 
@@ -1687,12 +1690,13 @@ impl KeyProperty {
             "stretchY" => KeyProperty::StretchY,
             "opacity" => KeyProperty::Opacity,
             "volume" => KeyProperty::Volume,
+            "cornerRadius" => KeyProperty::CornerRadius,
             _ => return None,
         })
     }
 
     /// Every property that can be keyed, in the order a panel lists them.
-    pub const ALL: [KeyProperty; 8] = [
+    pub const ALL: [KeyProperty; 9] = [
         KeyProperty::Scale,
         KeyProperty::OffsetX,
         KeyProperty::OffsetY,
@@ -1701,6 +1705,7 @@ impl KeyProperty {
         KeyProperty::StretchY,
         KeyProperty::Opacity,
         KeyProperty::Volume,
+        KeyProperty::CornerRadius,
     ];
 }
 
@@ -2853,6 +2858,9 @@ pub struct Clip {
     pub stretch_y: f64,
     /// Blend strength over whatever is beneath, in 0..1.
     pub opacity: f64,
+    /// Rounded corner radius percentage in 0..=100 (0 = sharp).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub corner_radius: f64,
     /// Playback rate. 1 is normal. With a curve set this is the curve's
     /// mean, kept in step by the commands that set either.
     pub speed: f64,
@@ -3034,6 +3042,7 @@ impl Clip {
             stretch_x: 1.0,
             stretch_y: 1.0,
             opacity: 1.0,
+            corner_radius: 0.0,
             speed: 1.0,
             preserve_pitch: true,
             speed_curve: None,
@@ -3085,6 +3094,7 @@ impl Clip {
         self.stretch_x = finite(self.stretch_x, 1.0).clamp(MIN_STRETCH, MAX_STRETCH);
         self.stretch_y = finite(self.stretch_y, 1.0).clamp(MIN_STRETCH, MAX_STRETCH);
         self.opacity = finite(self.opacity, 1.0).clamp(0.0, 1.0);
+        self.corner_radius = finite(self.corner_radius, 0.0).clamp(0.0, 100.0);
         self.speed = finite(self.speed, 1.0).clamp(MIN_SPEED, MAX_SPEED);
         self.speed_curve = self.speed_curve.take().and_then(|points| {
             let points: Vec<SpeedPoint> = points
@@ -3121,6 +3131,7 @@ impl Clip {
             key.value = match key.property {
                 KeyProperty::Scale => key.value.clamp(MIN_SCALE, MAX_SCALE),
                 KeyProperty::Opacity => key.value.clamp(0.0, 1.0),
+                KeyProperty::CornerRadius => key.value.clamp(0.0, 100.0),
                 KeyProperty::Volume => key.value.max(0.0),
                 KeyProperty::OffsetX | KeyProperty::OffsetY => {
                     key.value.clamp(-MAX_OFFSET, MAX_OFFSET)
@@ -3158,6 +3169,7 @@ impl Clip {
             KeyProperty::StretchY => self.stretch_y,
             KeyProperty::Opacity => self.opacity,
             KeyProperty::Volume => self.volume,
+            KeyProperty::CornerRadius => self.corner_radius,
         }
     }
 
@@ -3219,6 +3231,7 @@ impl Clip {
             KeyProperty::StretchY => self.stretch_y = value,
             KeyProperty::Opacity => self.opacity = value,
             KeyProperty::Volume => self.volume = value,
+            KeyProperty::CornerRadius => self.corner_radius = value,
         }
     }
 

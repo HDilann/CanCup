@@ -1848,6 +1848,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     editor.on_cutout_clear(on_window!(|state| {
         state.cutout_clear();
     }));
+    editor.on_replace_clip(on_window!(|state| {
+        if let Some(id) = state.sole_selection() {
+            state.replace_clip_with_picker(id);
+        }
+    }));
     editor.on_clip_enhance_set(on_window!(|state, on: bool| {
         state.clip_enhance_set(on);
     }));

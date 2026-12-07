@@ -236,19 +236,24 @@ export component TitleBar inherits Rectangle {
         if root.minimal: HorizontalLayout {
             alignment: center;
             spacing: 8px;
+            padding-right: 4px;
             Image {
-                source: @image-url("assets/win11-logo.png");
+                source: @image-url("assets/concup-logo.png");
                 width: 16px;
                 height: 16px;
                 y: (parent.height - self.height) / 2;
             }
             Text {
-                text: root.app-version != ""
-                    ? "\{root.os-label} - ConCup v\{root.app-version}"
-                    : "\{root.os-label} - ConCup";
+                text: "ConCup";
                 color: Theme.fg;
-                font-size: 11px;
+                font-size: 12px;
                 font-weight: 700;
+                vertical-alignment: center;
+            }
+            if root.app-version != "": Text {
+                text: "v\{root.app-version}";
+                color: Theme.fg-muted;
+                font-size: 11px;
                 vertical-alignment: center;
             }
         }

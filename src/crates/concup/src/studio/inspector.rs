@@ -158,6 +158,12 @@ impl Studio {
                 ClipField::Opacity => {
                     write_keyable(clip, model::KeyProperty::Opacity, value.clamp(0.0, 1.0), at)
                 }
+                ClipField::CornerRadius => write_keyable(
+                    clip,
+                    model::KeyProperty::CornerRadius,
+                    value.clamp(0.0, 100.0),
+                    at,
+                ),
                 ClipField::CutoutFeather => {
                     clip.cutout.get_or_insert_with(model::Cutout::auto).feather =
                         value.clamp(0.0, model::MAX_FEATHER);

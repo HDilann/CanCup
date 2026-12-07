@@ -20,6 +20,7 @@ impl Studio {
             ClipField::StretchX => model::KeyProperty::StretchX,
             ClipField::StretchY => model::KeyProperty::StretchY,
             ClipField::Opacity => model::KeyProperty::Opacity,
+            ClipField::CornerRadius => model::KeyProperty::CornerRadius,
             ClipField::Volume => model::KeyProperty::Volume,
             _ => return None,
         })
@@ -291,6 +292,16 @@ impl Studio {
                         0.0,
                         ParamFormat::Gain,
                         "",
+                        1.0,
+                    ),
+                    model::KeyProperty::CornerRadius => (
+                        "Corner Radius".to_owned(),
+                        0.0,
+                        100.0,
+                        1.0,
+                        0.0,
+                        ParamFormat::Percent,
+                        "%",
                         1.0,
                     ),
                 };
@@ -1024,7 +1035,7 @@ impl Studio {
 
     /// All Transform & Visual properties toggled together by the Transform
     /// header's "Keyframe All" button.
-    pub const TRANSFORM_KEY_ALL_PROPS: [model::KeyProperty; 7] = [
+    pub const TRANSFORM_KEY_ALL_PROPS: [model::KeyProperty; 8] = [
         model::KeyProperty::Scale,
         model::KeyProperty::OffsetX,
         model::KeyProperty::OffsetY,
@@ -1032,6 +1043,7 @@ impl Studio {
         model::KeyProperty::StretchX,
         model::KeyProperty::StretchY,
         model::KeyProperty::Opacity,
+        model::KeyProperty::CornerRadius,
     ];
 
     /// Returns `(all_here, any_here)` for the 7 Transform & Visual properties
@@ -1454,6 +1466,7 @@ impl Studio {
             stretch_x: shown(clip, model::KeyProperty::StretchX, at) as f32,
             stretch_y: shown(clip, model::KeyProperty::StretchY, at) as f32,
             opacity: shown(clip, model::KeyProperty::Opacity, at) as f32,
+            corner_radius: shown(clip, model::KeyProperty::CornerRadius, at) as f32,
             volume: shown(clip, model::KeyProperty::Volume, at) as f32,
             audio_track: self
                 .project()
@@ -2477,6 +2490,23 @@ impl Studio {
                 "",
                 !locked
                     && (clip.kind == model::ClipKind::Video || clip.kind == model::ClipKind::Image),
+            ),
+            action(
+                "replace-clip",
+                "Replace Clip...".to_owned(),
+                Glyph::Import,
+                "",
+                !locked
+                    && (clip.kind == model::ClipKind::Video || clip.kind == model::ClipKind::Image),
+            ),
+            action(
+                "replace-selected-media",
+                "Replace with Selected Media".to_owned(),
+                Glyph::Import,
+                "",
+                !locked
+                    && (clip.kind == model::ClipKind::Video || clip.kind == model::ClipKind::Image)
+                    && self.selected_replacement_media().is_some(),
             ),
             rule(),
         ];

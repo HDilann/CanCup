@@ -36,6 +36,9 @@ pub(super) fn apply(
             if let Some(opacity) = patch.opacity {
                 applied |= assign(&mut clip.opacity, opacity.clamp(0.0, 1.0));
             }
+            if let Some(corner_radius) = patch.corner_radius {
+                applied |= assign(&mut clip.corner_radius, corner_radius.clamp(0.0, 100.0));
+            }
             if let Some(preserve) = patch.preserve_pitch {
                 applied |= assign(&mut clip.preserve_pitch, preserve);
             }
@@ -264,6 +267,7 @@ pub(super) fn apply(
             let value = match property {
                 KeyProperty::Scale => value.clamp(MIN_SCALE, MAX_SCALE),
                 KeyProperty::Opacity => value.clamp(0.0, 1.0),
+                KeyProperty::CornerRadius => value.clamp(0.0, 100.0),
                 // No ceiling, matching ClipPatch: the level fader goes to
                 // +24 dB because quiet material needs it, and a key is the
                 // same value at a different instant.

@@ -1715,6 +1715,7 @@ fn key_field_of(property: model::KeyProperty) -> ClipField {
         model::KeyProperty::StretchY => ClipField::StretchY,
         model::KeyProperty::Opacity => ClipField::Opacity,
         model::KeyProperty::Volume => ClipField::Volume,
+        model::KeyProperty::CornerRadius => ClipField::CornerRadius,
     }
 }
 
@@ -1838,6 +1839,7 @@ fn knob_range(property: model::KeyProperty) -> (f64, f64) {
         model::KeyProperty::Rotation => (-180.0, 180.0),
         model::KeyProperty::StretchX | model::KeyProperty::StretchY => (0.1, 4.0),
         model::KeyProperty::Opacity => (0.0, 1.0),
+        model::KeyProperty::CornerRadius => (0.0, 100.0),
         model::KeyProperty::Volume => (-60.0, 24.0),
     }
 }
@@ -2285,6 +2287,9 @@ fn clip_edit_commands(id: &str, before: &Clip, after: &Clip, magnetic: bool) -> 
     }
     if after.opacity != before.opacity {
         patch.opacity = Some(after.opacity);
+    }
+    if after.corner_radius != before.corner_radius {
+        patch.corner_radius = Some(after.corner_radius);
     }
     if after.preserve_pitch != before.preserve_pitch {
         patch.preserve_pitch = Some(after.preserve_pitch);

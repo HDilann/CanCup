@@ -175,6 +175,7 @@ pub fn flatten_timeline_in(
                 stretch_x: export_base(clip, KeyProperty::StretchX),
                 stretch_y: export_base(clip, KeyProperty::StretchY),
                 opacity: export_base(clip, KeyProperty::Opacity),
+                corner_radius: export_base(clip, KeyProperty::CornerRadius),
                 // Passed through unconditionally: `resolve_transitions` is
                 // the one adjacency judge (frame/2 tolerance). A fixed
                 // 1/60 s gate here would agree at 30fps and disagree at
@@ -293,7 +294,10 @@ pub fn export_base(clip: &concup_project::model::Clip, property: KeyProperty) ->
         | KeyProperty::StretchY
         | KeyProperty::Opacity
         | KeyProperty::Volume => 1.0,
-        KeyProperty::OffsetX | KeyProperty::OffsetY | KeyProperty::Rotation => 0.0,
+        KeyProperty::OffsetX
+        | KeyProperty::OffsetY
+        | KeyProperty::Rotation
+        | KeyProperty::CornerRadius => 0.0,
     }
 }
 

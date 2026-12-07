@@ -103,6 +103,9 @@ pub struct ClipPatch {
     pub fade_out: Option<f64>,
     /// New opacity, clamped into 0..=1.
     pub opacity: Option<f64>,
+    /// New corner radius percentage, clamped into 0..=100.
+    #[serde(default)]
+    pub corner_radius: Option<f64>,
     /// New pitch-preservation setting, taken as sent.
     pub preserve_pitch: Option<bool>,
     /// Whether the clip's own sound is silenced: true mutes it, false lets

@@ -76,6 +76,8 @@ pub struct Clip {
     pub speed: Rational,
     /// Blend factor in `0.0..=1.0`, applied over whatever is beneath.
     pub opacity: f32,
+    /// Rounded corner radius percentage in `0.0..=100.0` (`0.0` = sharp).
+    pub corner_radius: f32,
     /// Ramp the picture's opacity from zero over this many seconds from the
     /// clip's start. Zero means no ramp.
     ///
@@ -234,6 +236,7 @@ impl Clip {
             duration,
             speed: Rational::ONE,
             opacity: 1.0,
+            corner_radius: 0.0,
             video_fade_in: Rational::ZERO,
             video_fade_out: Rational::ZERO,
             transform: Transform::IDENTITY,
@@ -302,6 +305,14 @@ impl Clip {
         match self.pose_at(time) {
             Some(pose) => (f64::from(keyed) * pose.opacity).clamp(0.0, 1.0) as f32,
             None => keyed,
+        }
+    }
+
+    /// The rounded-corner radius percentage at `time`, in `0.0..=100.0`.
+    pub fn corner_radius_at(&self, time: Rational) -> f32 {
+        match &self.animation {
+            Some(animation) => animation.corner_radius_at(self.corner_radius, self.fraction_at(time)),
+            None => self.corner_radius.clamp(0.0, 100.0),
         }
     }
 

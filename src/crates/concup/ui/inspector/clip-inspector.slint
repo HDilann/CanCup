@@ -1799,6 +1799,7 @@ export component VideoPanel inherits VerticalLayout {
     /// What the automatic cutout keeps: 0 auto, 1 person, 2 object.
     callback cutout-subject(index: int);
     callback cutout-clear();
+    callback replace-clip();
 
     /// A shape is a figure, not footage: there is no background to take
     /// away and nothing to crop off its edges, so those sections stay out
@@ -1850,6 +1851,7 @@ export component VideoPanel inherits VerticalLayout {
     property <float> stretch-x;
     property <float> stretch-y;
     property <float> alpha;
+    property <float> corner-radius;
     property <float> crop-left;
     property <float> crop-top;
     property <float> crop-right;
@@ -1912,6 +1914,7 @@ export component VideoPanel inherits VerticalLayout {
         root.stretch-x = root.selected.stretch-x;
         root.stretch-y = root.selected.stretch-y;
         root.alpha = root.selected.opacity;
+        root.corner-radius = root.selected.corner-radius;
         root.crop-left = root.selected.crop-left;
         root.crop-top = root.selected.crop-top;
         root.crop-right = root.selected.crop-right;
@@ -2003,6 +2006,11 @@ export component VideoPanel inherits VerticalLayout {
             title: I18n.t("clipInspector.transform");
             collapsible: true;
             summary: "\{Math.round(root.scale * 100)}% · \{Math.round(root.rotation)}°";
+            if root.selected.kind == ClipKind.video || root.selected.kind == ClipKind.image: IconButton {
+                glyph: Glyph.import;
+                label: "Replace";
+                clicked => { root.replace-clip(); }
+            }
             HelpButton {
                 text: I18n.t("clipInspector.scalePositionFractionsOutput");
             }
@@ -2190,6 +2198,21 @@ export component VideoPanel inherits VerticalLayout {
                 changed(v) => { root.set(ClipField.opacity, v); root.commit(); }
             }
 
+            Param {
+                label: "Corner Radius";
+                keyable: true;
+                field: ClipField.corner-radius;
+                value <=> root.corner-radius;
+                minimum: 0;
+                maximum: 100;
+                step: 1;
+                default-value: 0;
+                fmt: ParamFormat.percent;
+                unit: "%";
+                unit-scale: 1;
+                changed(v) => { root.set(ClipField.corner-radius, v); root.commit(); }
+            }
+
             Row {
                 label: I18n.t("common.mode");
                 Select {
@@ -2230,7 +2253,8 @@ export component VideoPanel inherits VerticalLayout {
                     || row.field == ClipField.rotation
                     || row.field == ClipField.stretch-x
                     || row.field == ClipField.stretch-y
-                    || row.field == ClipField.opacity;
+                    || row.field == ClipField.opacity
+                    || row.field == ClipField.corner-radius;
                 visible: self.is-target;
                 height: self.is-target ? 40px : 0px;
                 clip: true;

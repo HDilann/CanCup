@@ -205,6 +205,8 @@ impl Studio {
                 self.transition_selected = None;
                 self.inspector_jump = (self.inspector_jump.0 + 1, "Video", "Enhance");
             }
+            "replace-clip" => self.replace_clip_with_picker(id.to_owned()),
+            "replace-selected-media" => self.replace_clip_with_selected_media(id.to_owned()),
             "export-audio" => self.export_clip_audio(id),
             // One of the two ways, or back to the recording when that way
             // is the one already on; on the selection when the clip is in
