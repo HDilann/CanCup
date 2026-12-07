@@ -988,9 +988,9 @@ impl Studio {
             return;
         }
         crate::host::pick_files_then(
-            "Replace Clip",
+            "Replace Clip".to_owned(),
             Some((
-                "Video & Image",
+                "Video & Image".to_owned(),
                 &[
                     "mp4", "mov", "mkv", "avi", "webm", "m4v", "png", "jpg", "jpeg", "webp",
                 ],

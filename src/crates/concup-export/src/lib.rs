@@ -236,6 +236,7 @@ pub struct ExportClip {
     /// requests from a UI that predates it.
     #[serde(default = "unity")]
     pub opacity: f64,
+    /// Rounded corner radius percentage in `0.0..=100.0` (`0.0` = sharp).
     #[serde(default)]
     pub corner_radius: f64,
     /// On a [`ClipKind::Transition`], which transition and its knobs. On a
