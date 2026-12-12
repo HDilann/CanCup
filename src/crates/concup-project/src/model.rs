@@ -756,6 +756,178 @@ impl Stabilize {
     }
 }
 
+/// One tracked trajectory point on a video clip.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackPoint {
+    /// Source timestamp in seconds.
+    pub at: f64,
+    /// Tracked target center X in normalized source coordinates (`0..=1`).
+    pub target_x: f64,
+    /// Tracked target center Y in normalized source coordinates (`0..=1`).
+    pub target_y: f64,
+    /// Horizontal displacement from the anchor target (`target_x - anchor_x`).
+    pub delta_x: f64,
+    /// Vertical displacement from the anchor target (`target_y - anchor_y`).
+    pub delta_y: f64,
+}
+
+/// Single-target 2D motion tracking data & Gimbal Lock settings on a video clip.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MotionTrack {
+    /// Normalized anchor target center X (`0..=1`).
+    pub target_x: f64,
+    /// Normalized anchor target center Y (`0..=1`).
+    pub target_y: f64,
+    /// Normalized target box width (`0.02..=0.5`).
+    pub target_w: f64,
+    /// Normalized target box height (`0.02..=0.5`).
+    pub target_h: f64,
+    /// Source timestamp (seconds) where the target was selected.
+    pub anchor_at: f64,
+    /// Tracked trajectory points, sorted by `at`.
+    #[serde(default)]
+    pub points: Vec<TrackPoint>,
+    /// Mode A: Gimbal Lock (inverse displacement keeps the target stationary).
+    #[serde(default)]
+    pub gimbal_lock: bool,
+    /// Mode A: Auto-zoom slightly to hide borders when gimbal-locked.
+    #[serde(default)]
+    pub auto_zoom: bool,
+    /// Temporal smoothing factor in `0.0..=1.0`.
+    #[serde(default)]
+    pub smoothing: f64,
+}
+
+impl Default for MotionTrack {
+    fn default() -> Self {
+        MotionTrack {
+            target_x: 0.5,
+            target_y: 0.5,
+            target_w: 0.12,
+            target_h: 0.12,
+            anchor_at: 0.0,
+            points: Vec::new(),
+            gimbal_lock: false,
+            auto_zoom: false,
+            smoothing: 0.25,
+        }
+    }
+}
+
+impl MotionTrack {
+    /// Clamps coordinates, settings, and sorts trajectory points by `at`.
+    pub fn tidy(mut self) -> MotionTrack {
+        self.target_x = if self.target_x.is_finite() {
+            self.target_x.clamp(0.0, 1.0)
+        } else {
+            0.5
+        };
+        self.target_y = if self.target_y.is_finite() {
+            self.target_y.clamp(0.0, 1.0)
+        } else {
+            0.5
+        };
+        self.target_w = if self.target_w.is_finite() {
+            self.target_w.clamp(0.02, 0.5)
+        } else {
+            0.12
+        };
+        self.target_h = if self.target_h.is_finite() {
+            self.target_h.clamp(0.02, 0.5)
+        } else {
+            0.12
+        };
+        self.anchor_at = if self.anchor_at.is_finite() {
+            self.anchor_at.max(0.0)
+        } else {
+            0.0
+        };
+        self.smoothing = if self.smoothing.is_finite() {
+            self.smoothing.clamp(0.0, 1.0)
+        } else {
+            0.25
+        };
+        self.points.retain(|p| {
+            p.at.is_finite()
+                && p.target_x.is_finite()
+                && p.target_y.is_finite()
+                && p.delta_x.is_finite()
+                && p.delta_y.is_finite()
+        });
+        self.points.sort_by(|a, b| a.at.total_cmp(&b.at));
+        self.points.dedup_by(|a, b| (a.at - b.at).abs() < 1e-4);
+        self
+    }
+
+    /// Evaluates `(delta_x, delta_y)` at `source_at` (seconds) with optional
+    /// temporal smoothing. Returns `(0.0, 0.0)` when no points are recorded.
+    pub fn eval_delta_at(&self, source_at: f64) -> (f64, f64) {
+        if self.points.is_empty() {
+            return (0.0, 0.0);
+        }
+        let sample_raw = |t: f64| -> (f64, f64) {
+            if t <= self.points[0].at {
+                return (self.points[0].delta_x, self.points[0].delta_y);
+            }
+            let last = &self.points[self.points.len() - 1];
+            if t >= last.at {
+                return (last.delta_x, last.delta_y);
+            }
+            let idx = self.points.partition_point(|p| p.at <= t);
+            let a = &self.points[idx - 1];
+            let b = &self.points[idx];
+            let span = (b.at - a.at).max(1e-6);
+            let u = ((t - a.at) / span).clamp(0.0, 1.0);
+            (
+                a.delta_x + (b.delta_x - a.delta_x) * u,
+                a.delta_y + (b.delta_y - a.delta_y) * u,
+            )
+        };
+
+        let s = self.smoothing.clamp(0.0, 1.0);
+        if s <= 1e-3 || self.points.len() < 3 {
+            return sample_raw(source_at);
+        }
+        // Symmetric 5-tap temporal window scaled by smoothing (up to ±0.25s).
+        let radius = s * 0.25;
+        let weights = [0.12, 0.22, 0.32, 0.22, 0.12];
+        let offsets = [-1.0, -0.5, 0.0, 0.5, 1.0];
+        let mut sx = 0.0;
+        let mut sy = 0.0;
+        for (&w, &o) in weights.iter().zip(offsets.iter()) {
+            let (dx, dy) = sample_raw(source_at + o * radius);
+            sx += w * dx;
+            sy += w * dy;
+        }
+        (sx, sy)
+    }
+
+    /// Evaluates tracked center `(target_x, target_y)` at `source_at` (seconds).
+    pub fn eval_target_at(&self, source_at: f64) -> (f64, f64) {
+        let (dx, dy) = self.eval_delta_at(source_at);
+        (
+            (self.target_x + dx).clamp(0.0, 1.0),
+            (self.target_y + dy).clamp(0.0, 1.0),
+        )
+    }
+
+    /// Minimum scale multiplier to keep gimbal-locked borders out of view.
+    pub fn auto_zoom_scale(&self) -> f64 {
+        if !self.gimbal_lock || !self.auto_zoom || self.points.is_empty() {
+            return 1.0;
+        }
+        let max_d = self
+            .points
+            .iter()
+            .fold(0.0_f64, |acc, p| acc.max(p.delta_x.abs()).max(p.delta_y.abs()));
+        (1.0 / (1.0 - 2.0 * max_d).max(0.5)).clamp(1.0, 2.0)
+    }
+}
+
 /// A crop: what is taken off each edge, as fractions of the source.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
@@ -2908,6 +3080,14 @@ pub struct Clip {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "wire::maybe")]
     pub stabilize: Option<Stabilize>,
+    /// Single-target 2D motion track & Gimbal Lock settings; see [`MotionTrack`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "wire::maybe")]
+    pub motion_track: Option<MotionTrack>,
+    /// Optional clip ID whose `motion_track` this clip follows (Mode B).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(deserialize_with = "wire::maybe")]
+    pub follow_track: Option<String>,
     /// The voice in the clip's sound set apart from everything else, each
     /// at a level of its own; see [`VoiceMix`]. None plays it as recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3055,6 +3235,8 @@ impl Clip {
             masks: Vec::new(),
             motion: None,
             stabilize: None,
+            motion_track: None,
+            follow_track: None,
             voice: None,
             filters: Vec::new(),
             video_effects: Vec::new(),
@@ -3116,6 +3298,10 @@ impl Clip {
         self.cutout = self.cutout.take().map(Cutout::tidy);
         self.masks = Mask::tidy_all(std::mem::take(&mut self.masks));
         self.stabilize = self.stabilize.take().map(Stabilize::tidy);
+        self.motion_track = self.motion_track.take().map(MotionTrack::tidy);
+        if self.follow_track.as_deref().is_some_and(str::is_empty) {
+            self.follow_track = None;
+        }
         if let Some(transition) = self.transition_in.as_mut() {
             transition.duration = finite(transition.duration, 1.0).max(MIN_TRANSITION);
             // A knob that is not a number would save as null and make the

@@ -176,6 +176,8 @@ pub fn flatten_timeline_in(
                 stretch_y: export_base(clip, KeyProperty::StretchY),
                 opacity: export_base(clip, KeyProperty::Opacity),
                 corner_radius: export_base(clip, KeyProperty::CornerRadius),
+                track_offset_scale: resolve_track_offset(clip, project).0,
+                track_offset_samples: resolve_track_offset(clip, project).1,
                 // Passed through unconditionally: `resolve_transitions` is
                 // the one adjacency judge (frame/2 tolerance). A fixed
                 // 1/60 s gate here would agree at 30fps and disagree at
@@ -273,6 +275,79 @@ fn pick_timeline<'a>(project: &'a Project, timeline_id: Option<&str>) -> Option<
         .find(|timeline| timeline.id == wanted)
         .or_else(|| project.timelines.first())
         .map(|timeline| timeline.as_ref())
+}
+
+/// Resolves Motion Tracking offsets (Mode A Gimbal Lock on `clip` itself, plus
+/// Mode B Follow Track referencing another clip) into timeline-space `(scale, samples)`.
+pub fn resolve_track_offset(
+    clip: &concup_project::model::Clip,
+    project: &concup_project::model::Project,
+) -> (f64, Vec<(f64, f64, f64)>) {
+    let mut scale_boost = 1.0;
+    let mut own_samples: Vec<(f64, f64, f64)> = Vec::new();
+    if let Some(mt) = &clip.motion_track
+        && mt.gimbal_lock
+        && !mt.points.is_empty()
+    {
+        let zoom = mt.auto_zoom_scale();
+        scale_boost *= zoom;
+        let speed = clip.speed.max(0.0625);
+        let factor = clip.scale * zoom;
+        for pt in &mt.points {
+            let (dx, dy) = mt.eval_delta_at(pt.at);
+            let tl_t = clip.start + (pt.at - clip.source_start) / speed;
+            own_samples.push((tl_t, -dx * factor, -dy * factor));
+        }
+    }
+
+    let mut follow_samples: Vec<(f64, f64, f64)> = Vec::new();
+    if let Some(target_id) = &clip.follow_track
+        && target_id != &clip.id
+        && let Some(target) = project.active().clip(target_id)
+        && let Some(mt) = &target.motion_track
+        && !mt.points.is_empty()
+    {
+        let speed = target.speed.max(0.0625);
+        let factor = target.scale;
+        for pt in &mt.points {
+            let (dx, dy) = mt.eval_delta_at(pt.at);
+            let tl_t = target.start + (pt.at - target.source_start) / speed;
+            follow_samples.push((tl_t, dx * factor, dy * factor));
+        }
+    }
+
+    let samples = match (own_samples.is_empty(), follow_samples.is_empty()) {
+        (true, true) => Vec::new(),
+        (false, true) => own_samples,
+        (true, false) => follow_samples,
+        (false, false) => own_samples
+            .into_iter()
+            .map(|(t, dx, dy)| {
+                let (fx, fy) = sample_timeline_delta(&follow_samples, t);
+                (t, dx + fx, dy + fy)
+            })
+            .collect(),
+    };
+    (scale_boost, samples)
+}
+
+fn sample_timeline_delta(samples: &[(f64, f64, f64)], t: f64) -> (f64, f64) {
+    if samples.is_empty() {
+        return (0.0, 0.0);
+    }
+    if t <= samples[0].0 {
+        return (samples[0].1, samples[0].2);
+    }
+    let last = samples[samples.len() - 1];
+    if t >= last.0 {
+        return (last.1, last.2);
+    }
+    let idx = samples.partition_point(|s| s.0 <= t);
+    let a = samples[idx - 1];
+    let b = samples[idx];
+    let span = (b.0 - a.0).max(1e-6);
+    let u = ((t - a.0) / span).clamp(0.0, 1.0);
+    (a.1 + (b.1 - a.1) * u, a.2 + (b.2 - a.2) * u)
 }
 
 /// The constant the engine should receive for a keyable property.

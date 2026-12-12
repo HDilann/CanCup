@@ -148,6 +148,24 @@ pub struct ClipPatch {
     )]
     #[cfg_attr(feature = "schema", schemars(with = "Option<ClipMotion>"))]
     pub motion: Option<Option<ClipMotion>>,
+    /// Single-target 2D motion track & Gimbal Lock settings (absent = unchanged,
+    /// null = clear, value = replace).
+    #[serde(
+        default,
+        with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<MotionTrack>"))]
+    pub motion_track: Option<Option<MotionTrack>>,
+    /// Follow-target link to a tracked clip's ID (absent = unchanged,
+    /// null = unlink, string = follow that clip's motion track).
+    #[serde(
+        default,
+        with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    pub follow_track: Option<Option<String>>,
     /// Wholesale replacement of the audio filter chain - the UI sends the
     /// full list, not a diff.
     pub filters: Option<Vec<AppliedFilter>>,

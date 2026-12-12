@@ -49,6 +49,8 @@ pub struct Host {
     pub cutouts: Arc<concup_host::Cutouts>,
     /// The stabilization analysis, and the camera movement it measures.
     pub stabilizers: Arc<concup_host::Stabilizers>,
+    /// Single-target 2D motion tracker.
+    pub trackers: Arc<concup_host::MotionTracker>,
     /// The brush model, and the regions it reads under smart strokes.
     pub brushes: Arc<concup_host::Brushes>,
     /// The restoration model, and the enhanced copies it writes.
@@ -76,6 +78,7 @@ impl Host {
             titles: Arc::new(concup_host::Titles::new(&dirs)),
             cutouts: Arc::new(concup_host::Cutouts::new(&dirs.data)),
             stabilizers: Arc::new(concup_host::Stabilizers::new()),
+            trackers: Arc::new(concup_host::MotionTracker::new()),
             brushes: Arc::new(concup_host::Brushes::new(&dirs.data)),
             enhancers: Arc::new(concup_host::Enhancers::new(&dirs.data)),
             reversers: Arc::new(concup_host::Reversers::new()),

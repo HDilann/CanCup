@@ -364,6 +364,22 @@ impl Studio {
         editor.set_brush_size(self.brush_size as f32);
         editor.set_painting(self.painting);
         editor.set_picking_colour(self.picking.is_some());
+        let (t_active, t_x, t_y, t_w, t_h) = self.track_target_overlay();
+        editor.set_track_target_active(t_active);
+        editor.set_track_target_x(t_x);
+        editor.set_track_target_y(t_y);
+        editor.set_track_target_w(t_w);
+        editor.set_track_target_h(t_h);
+        let follow_opts: Vec<SharedString> = self
+            .sole_selection()
+            .map(|id| {
+                self.follow_track_options(&id)
+                    .into_iter()
+                    .map(|(_, label)| SharedString::from(label))
+                    .collect()
+            })
+            .unwrap_or_else(|| vec![SharedString::from("None")]);
+        editor.set_follow_track_options(ModelRc::new(VecModel::from(follow_opts)));
 
         editor.set_drop(match &self.drop {
             Some(plan) => DropData {

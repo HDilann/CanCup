@@ -356,6 +356,17 @@ pub(crate) fn build_timeline(
         };
         engine_clip.opacity = clip.opacity.clamp(0.0, 1.0) as f32;
         engine_clip.corner_radius = clip.corner_radius.clamp(0.0, 100.0) as f32;
+        if !clip.track_offset_samples.is_empty() || (clip.track_offset_scale - 1.0).abs() > 1e-6
+        {
+            engine_clip.track_offset = Some(concup_core::timeline::TrackOffset {
+                scale: if clip.track_offset_scale > 0.0 {
+                    clip.track_offset_scale
+                } else {
+                    1.0
+                },
+                samples: clip.track_offset_samples.clone(),
+            });
+        }
         // Quantised like every other time: the ramp must land on the same
         // frame grid the overlap does, or the dissolve ends a frame early.
         engine_clip.video_fade_in = quantise(clip.video_fade_in, rate);

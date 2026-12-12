@@ -56,6 +56,39 @@ impl MediaRef {
     }
 }
 
+/// Pre-sampled timeline-space offset & scale boost from Motion Tracking
+/// (Gimbal Lock or Follow Track).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackOffset {
+    /// Scale multiplier (e.g. auto-zoom for Gimbal Lock).
+    pub scale: f64,
+    /// Sorted `(timeline_seconds, dx, dy)` points in normalized frame coordinates.
+    pub samples: Vec<(f64, f64, f64)>,
+}
+
+impl TrackOffset {
+    /// Linearly interpolates `(dx, dy)` at `time`.
+    pub fn at(&self, time: Rational) -> (f64, f64) {
+        if self.samples.is_empty() {
+            return (0.0, 0.0);
+        }
+        let t = time.as_f64();
+        if t <= self.samples[0].0 {
+            return (self.samples[0].1, self.samples[0].2);
+        }
+        let last = self.samples[self.samples.len() - 1];
+        if t >= last.0 {
+            return (last.1, last.2);
+        }
+        let idx = self.samples.partition_point(|s| s.0 <= t);
+        let a = self.samples[idx - 1];
+        let b = self.samples[idx];
+        let span = (b.0 - a.0).max(1e-6);
+        let u = ((t - a.0) / span).clamp(0.0, 1.0);
+        (a.1 + (b.1 - a.1) * u, a.2 + (b.2 - a.2) * u)
+    }
+}
+
 /// A span of one piece of media, placed on a track.
 #[derive(Clone, Debug)]
 pub struct Clip {
@@ -100,6 +133,9 @@ pub struct Clip {
     /// How it comes on, goes off and moves in between, over its keys; see
     /// [`Motion`]. None for none.
     pub motion: Option<Motion>,
+    /// Pre-sampled timeline-space offset & scale boost from Motion Tracking
+    /// (Gimbal Lock or Follow Track).
+    pub track_offset: Option<TrackOffset>,
     /// How the clip's colour meets what is beneath it.
     pub blend: Blend,
     /// One frame, held: every instant of the clip maps to `source_start`,
@@ -243,6 +279,7 @@ impl Clip {
             retime: None,
             animation: None,
             motion: None,
+            track_offset: None,
             blend: Blend::Normal,
             hold: false,
             masks: Vec::new(),
@@ -266,7 +303,7 @@ impl Clip {
             Some(animation) => animation.transform_at(self.transform, self.fraction_at(time)),
             None => self.transform,
         };
-        match self.pose_at(time) {
+        let mut out = match self.pose_at(time) {
             Some(pose) => Transform {
                 scale: (keyed.scale * pose.scale).max(0.001),
                 offset_x: keyed.offset_x + pose.dx,
@@ -276,7 +313,14 @@ impl Clip {
                 stretch_y: keyed.stretch_y * pose.stretch_y.max(0.001),
             },
             None => keyed,
+        };
+        if let Some(track) = &self.track_offset {
+            let (dx, dy) = track.at(time);
+            out.scale = (out.scale * track.scale.max(0.001)).max(0.001);
+            out.offset_x += dx;
+            out.offset_y += dy;
         }
+        out
     }
 
     /// Where the clip's moves have it at `time`; None for a clip with none.

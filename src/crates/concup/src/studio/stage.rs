@@ -102,7 +102,22 @@ impl Studio {
         } else {
             (w * base.stretch_x, h * base.stretch_y)
         };
-        let placed = base;
+        let mut placed = base;
+        let (track_scale, track_samples) =
+            concup_export::flatten::resolve_track_offset(clip, self.project());
+        if !track_samples.is_empty() || (track_scale - 1.0).abs() > 1e-6 {
+            let offset = concup_core::timeline::TrackOffset {
+                scale: if track_scale > 0.0 { track_scale } else { 1.0 },
+                samples: track_samples,
+            };
+            let (tdx, tdy) = offset.at(
+                concup_core::Rational::approximate(self.playhead)
+                    .unwrap_or(concup_core::Rational::ZERO),
+            );
+            placed.scale = (placed.scale * offset.scale).max(0.001);
+            placed.offset_x += tdx;
+            placed.offset_y += tdy;
+        }
         let factor = placed.scale / clip.scale.max(1e-6);
         // A title anchored on an edge paints its block beside the clip's
         // position, not on it; the box goes where the block is. The offset

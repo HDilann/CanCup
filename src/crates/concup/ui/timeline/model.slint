@@ -536,6 +536,15 @@ export struct SelectedClipData {
     stabilize-zoom: float,
     stabilize-needed: float,
 
+    // Single-target 2D motion tracking, Gimbal Lock, and Follow Track
+    has-motion-track: bool,
+    track-points-count: int,
+    gimbal-lock: bool,
+    track-auto-zoom: bool,
+    track-smoothing: float,
+    track-progress: float,
+    follow-track-index: int,
+
     // Voice isolation: off (0), the voice alone (1), the voice taken out
     // (2), or levels of one's own (3); the voice's and the rest's gains;
     // and the split of the media's sound, -1 when none is running, else

@@ -1853,6 +1853,36 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
             state.replace_clip_with_picker(id);
         }
     }));
+    editor.on_track_toggle_pointer(on_window!(|state| {
+        state.track_toggle_pointer();
+    }));
+    editor.on_track_move_target(on_window!(|state, x: f32, y: f32| {
+        state.track_move_target(x, y);
+    }));
+    editor.on_track_resize_target(on_window!(|state, w: f32, h: f32| {
+        state.track_resize_target(w, h);
+    }));
+    editor.on_track_commit_target(on_window!(|state| {
+        state.track_commit_target();
+    }));
+    editor.on_track_run(on_window!(|state, mode: i32| {
+        state.track_run(mode);
+    }));
+    editor.on_track_clear(on_window!(|state| {
+        state.track_clear();
+    }));
+    editor.on_track_set_gimbal(on_window!(|state, on: bool| {
+        state.track_set_gimbal(on);
+    }));
+    editor.on_track_set_auto_zoom(on_window!(|state, on: bool| {
+        state.track_set_auto_zoom(on);
+    }));
+    editor.on_track_set_smoothing(on_window!(|state, value: f32| {
+        state.track_set_smoothing(value);
+    }));
+    editor.on_track_set_follow(on_window!(|state, index: i32| {
+        state.track_set_follow(index);
+    }));
     editor.on_clip_enhance_set(on_window!(|state, on: bool| {
         state.clip_enhance_set(on);
     }));

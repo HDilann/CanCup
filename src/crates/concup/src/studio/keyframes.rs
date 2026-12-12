@@ -1046,34 +1046,52 @@ impl Studio {
         model::KeyProperty::CornerRadius,
     ];
 
-    /// Returns `(all_here, any_here)` for the 7 Transform & Visual properties
+    pub const TEXT_TRANSFORM_KEY_ALL_PROPS: [model::KeyProperty; 5] = [
+        model::KeyProperty::Scale,
+        model::KeyProperty::OffsetX,
+        model::KeyProperty::OffsetY,
+        model::KeyProperty::Rotation,
+        model::KeyProperty::Opacity,
+    ];
+
+    /// Returns `(all_here, any_here)` for the Transform & Visual properties
     /// at the current playhead on the sole selected clip.
     pub fn transform_key_all_state(&self) -> (bool, bool) {
         let Some((clip, at)) = self.key_point() else {
             return (false, false);
         };
-        let all_here = Self::TRANSFORM_KEY_ALL_PROPS
+        let props: &[model::KeyProperty] = if clip.kind == model::ClipKind::Text {
+            &Self::TEXT_TRANSFORM_KEY_ALL_PROPS
+        } else {
+            &Self::TRANSFORM_KEY_ALL_PROPS
+        };
+        let all_here = props
             .iter()
             .all(|&prop| clip.key_at(prop, at).is_some());
-        let any_here = Self::TRANSFORM_KEY_ALL_PROPS
+        let any_here = props
             .iter()
             .any(|&prop| clip.key_at(prop, at).is_some());
         (all_here, any_here)
     }
 
-    /// Keyframes all 7 Transform & Visual properties at once at the current
-    /// playhead (or removes all 7 at the current playhead when all 7 are already
-    /// keyed there) in a single undoable batch.
+    /// Keyframes all Transform & Visual properties at once at the current
+    /// playhead (or removes them all when all are already keyed there)
+    /// in a single undoable batch.
     pub fn toggle_all_transform_keys(&mut self) {
         let Some((clip, at)) = self.key_point() else {
             return;
         };
         let clip_id = clip.id.clone();
-        let all_here = Self::TRANSFORM_KEY_ALL_PROPS
+        let props: &[model::KeyProperty] = if clip.kind == model::ClipKind::Text {
+            &Self::TEXT_TRANSFORM_KEY_ALL_PROPS
+        } else {
+            &Self::TRANSFORM_KEY_ALL_PROPS
+        };
+        let all_here = props
             .iter()
             .all(|&prop| clip.key_at(prop, at).is_some());
         let commands: Vec<Command> = if all_here {
-            Self::TRANSFORM_KEY_ALL_PROPS
+            props
                 .iter()
                 .map(|&prop| Command::ClearClipKey {
                     clip_id: clip_id.clone(),
@@ -1082,7 +1100,7 @@ impl Studio {
                 })
                 .collect()
         } else {
-            Self::TRANSFORM_KEY_ALL_PROPS
+            props
                 .iter()
                 .filter(|&&prop| clip.key_at(prop, at).is_none())
                 .map(|&prop| {
@@ -1631,6 +1649,34 @@ impl Studio {
                 .unwrap_or(-1.0),
             stabilize_zoom: steady.map_or(-1.0, |(zoom, _)| zoom as f32),
             stabilize_needed: steady.map_or(-1.0, |(_, needed)| needed as f32),
+            has_motion_track: clip
+                .motion_track
+                .as_ref()
+                .is_some_and(|mt| !mt.points.is_empty()),
+            track_points_count: clip
+                .motion_track
+                .as_ref()
+                .map_or(0, |mt| mt.points.len() as i32),
+            gimbal_lock: clip.motion_track.as_ref().is_some_and(|mt| mt.gimbal_lock),
+            track_auto_zoom: clip.motion_track.as_ref().is_some_and(|mt| mt.auto_zoom),
+            track_smoothing: clip
+                .motion_track
+                .as_ref()
+                .map_or(0.25, |mt| mt.smoothing as f32),
+            track_progress: self
+                .track_job
+                .as_ref()
+                .filter(|(job_id, _)| job_id == &clip.id)
+                .map_or(-1.0, |(_, p)| *p),
+            follow_track_index: clip
+                .follow_track
+                .as_deref()
+                .and_then(|target_id| {
+                    self.follow_track_options(&clip.id)
+                        .iter()
+                        .position(|(cid, _)| cid == target_id)
+                })
+                .unwrap_or(0) as i32,
             voice_mode: match clip.voice {
                 None => 0,
                 Some(mix) if mix.voice == 1.0 && mix.background == 0.0 => 1,

@@ -411,6 +411,8 @@ impl Titles {
                     media_width: Some(art.canvas.0),
                     media_height: Some(art.canvas.1),
                     overscan: overscan_of(art.canvas, width, height),
+                    track_offset_scale: concup_export::flatten::resolve_track_offset(clip, project).0,
+                    track_offset_samples: concup_export::flatten::resolve_track_offset(clip, project).1,
                     has_audio: Some(false),
                     // A shape has no words to reveal one at a time.
                     reveal_map: match painting {

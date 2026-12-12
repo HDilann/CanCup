@@ -1305,6 +1305,10 @@ pub struct Studio {
     /// The stabilization analyses running, by media id, and how far each
     /// has got. One at a time, like the masks.
     stabilize_jobs: HashMap<String, f32>,
+    /// Whether the interactive Motion Tracking target reticle is shown on Preview.
+    pub track_pointer_on: bool,
+    /// Active motion tracking job: `(clip_id, progress 0..=1)`.
+    pub track_job: Option<(String, f32)>,
     /// Media whose stabilization was turned on anew, so an analysis the
     /// app died in last time is tried again rather than skipped.
     stabilize_retry: HashSet<String>,
@@ -2319,6 +2323,12 @@ fn clip_edit_commands(id: &str, before: &Clip, after: &Clip, magnetic: bool) -> 
     if after.motion != before.motion {
         patch.motion = Some(after.motion.clone());
     }
+    if after.motion_track != before.motion_track {
+        patch.motion_track = Some(after.motion_track.clone());
+    }
+    if after.follow_track != before.follow_track {
+        patch.follow_track = Some(after.follow_track.clone());
+    }
     if after.shape != before.shape
         && let Some(shape) = after.shape.clone()
     {
@@ -3227,6 +3237,8 @@ impl Studio {
             picking: None,
             cutout_jobs: HashMap::new(),
             stabilize_jobs: HashMap::new(),
+            track_pointer_on: false,
+            track_job: None,
             voice_jobs: HashMap::new(),
             voice_cancel: None,
             voice_failed: HashSet::new(),

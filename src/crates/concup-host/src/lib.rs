@@ -53,11 +53,13 @@ pub mod sounds;
 pub mod stabilize;
 pub mod templates;
 pub mod titles;
+pub mod track;
 pub mod updates;
 pub mod voices;
 
 pub use brush::{Brushes, RegionRequest};
 pub use cutout::{AnalyseRequest, Cutouts};
+pub use track::{MotionTracker, TrackDirection, TrackRequest, TrackSample};
 pub use dirs::AppDirs;
 pub use enhance::{EnhanceRequest, Enhancers};
 pub use jobs::{Job, SingleFlight};

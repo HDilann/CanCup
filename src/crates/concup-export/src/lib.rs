@@ -277,6 +277,12 @@ pub struct ExportClip {
     /// other clip. See `concup_core::timeline::Clip::overscan`.
     #[serde(default = "unity")]
     pub overscan: f64,
+    /// Scale multiplier from motion tracking Gimbal Lock auto-zoom.
+    #[serde(default)]
+    pub track_offset_scale: f64,
+    /// Timeline-space `(seconds, dx, dy)` samples from Motion Tracking.
+    #[serde(default)]
+    pub track_offset_samples: Vec<(f64, f64, f64)>,
     /// The source's length in seconds, when the UI knows it: how much
     /// footage lies past the clip's out-point for a transition to run the
     /// clip on into. Absent, a transition holds the clip's last frame
@@ -435,6 +441,8 @@ impl ExportClip {
             media_width: None,
             media_height: None,
             overscan: 1.0,
+            track_offset_scale: 1.0,
+            track_offset_samples: Vec::new(),
             media_duration: None,
             has_audio: None,
             cutout: None,

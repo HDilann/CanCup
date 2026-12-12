@@ -91,7 +91,7 @@ impl Gray {
 
     /// Half the size each way, blurred first by the binomial five-tap so
     /// what is dropped cannot alias into what is kept.
-    fn half(&self) -> Gray {
+    pub fn half(&self) -> Gray {
         const TAPS: [f32; 5] = [1.0 / 16.0, 4.0 / 16.0, 6.0 / 16.0, 4.0 / 16.0, 1.0 / 16.0];
         let (w, h) = (self.width, self.height);
         let (hw, hh) = (w.div_ceil(2), h.div_ceil(2));

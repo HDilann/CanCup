@@ -339,6 +339,23 @@ export global Editor {
     callback cutout-subject(index: int);
     callback cutout-clear();
     callback replace-clip();
+    // Motion Tracking (interactive target reticle, Gimbal Lock, Follow Track)
+    in-out property <bool> track-target-active;
+    in-out property <float> track-target-x;
+    in-out property <float> track-target-y;
+    in-out property <float> track-target-w;
+    in-out property <float> track-target-h;
+    in-out property <[string]> follow-track-options;
+    callback track-toggle-pointer();
+    callback track-move-target(x: float, y: float);
+    callback track-resize-target(w: float, h: float);
+    callback track-commit-target();
+    callback track-run(mode: int);
+    callback track-clear();
+    callback track-set-gimbal(on: bool);
+    callback track-set-auto-zoom(on: bool);
+    callback track-set-smoothing(value: float);
+    callback track-set-follow(index: int);
     callback clip-enhance-set(on: bool);
     /// The Enhance section's settings and its preview; see EnhancePanel.
     /// `scale` is times larger, zero for Auto.

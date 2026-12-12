@@ -205,6 +205,14 @@ export component Seat inherits Rectangle {
             stroke-erase: Editor.stroke-erase;
             painting: Editor.painting && Editor.selected-clip.cutout == 2;
             picking: Editor.picking-colour && !SourcePreview.open;
+            track-target-active: Editor.track-target-active && !SourcePreview.open;
+            track-target-x: Editor.track-target-x;
+            track-target-y: Editor.track-target-y;
+            track-target-w: Editor.track-target-w;
+            track-target-h: Editor.track-target-h;
+            track-target-moved(x, y) => { Editor.track-target-moved(x, y); }
+            track-target-resized(w, h) => { Editor.track-target-resized(w, h); }
+            track-target-commit => { Editor.track-target-commit(); }
 
             play-toggled => { Editor.play-toggled(); }
             seek(seconds) => {
@@ -306,6 +314,15 @@ export component Seat inherits Rectangle {
             cutout-subject(index) => { Editor.cutout-subject(index); }
             cutout-clear => { Editor.cutout-clear(); }
             replace-clip => { Editor.replace-clip(); }
+            track-target-active: Editor.track-target-active;
+            follow-track-options: Editor.follow-track-options;
+            track-toggle-pointer => { Editor.track-toggle-pointer(); }
+            track-run(mode) => { Editor.track-run(mode); }
+            track-clear => { Editor.track-clear(); }
+            track-set-gimbal(on) => { Editor.track-set-gimbal(on); }
+            track-set-auto-zoom(on) => { Editor.track-set-auto-zoom(on); }
+            track-set-smoothing(v) => { Editor.track-set-smoothing(v); }
+            track-set-follow(idx) => { Editor.track-set-follow(idx); }
             clip-enhance-set(on) => { Editor.clip-enhance-set(on); }
             clip-enhance-scale(scale) => { Editor.clip-enhance-scale(scale); }
             clip-enhance-strength(strength) => { Editor.clip-enhance-strength(strength); }

@@ -71,6 +71,13 @@ pub(super) fn apply(
             if let Some(motion) = patch.motion {
                 applied |= assign(&mut clip.motion, motion.and_then(ClipMotion::tidy));
             }
+            if let Some(motion_track) = patch.motion_track {
+                applied |= assign(&mut clip.motion_track, motion_track.map(MotionTrack::tidy));
+            }
+            if let Some(follow_track) = patch.follow_track {
+                let normalized = follow_track.filter(|id| !id.is_empty());
+                applied |= assign(&mut clip.follow_track, normalized);
+            }
             if let Some(filters) = patch.filters {
                 applied |= assign(&mut clip.filters, filters);
             }

@@ -11,12 +11,14 @@ import { Select } from "../primitives/select.slint";
 import { FontPicker } from "font-picker.slint";
 import { NumberField } from "../primitives/number-field.slint";
 import { Button } from "../primitives/modal.slint";
+import { Tip } from "../primitives/tooltip.slint";
 import {
-    ColourField, HelpButton, InspectorFmt, Param, ParamFormat, SwitchRow,
+    ColourField, HelpButton, InspectorFmt, KeyButton, Param, ParamFormat, SwitchRow,
 } from "controls.slint";
 import {
-    ClipField, ClipTextField, SelectedClipData, TextAlignment,
+    ClipField, ClipTextField, Keyframes, SelectedClipData, TextAlignment,
 } from "../timeline/model.slint";
+import { InlineKeyframesSection } from "clip-inspector.slint";
 
 // The Text tab.
 //
@@ -55,6 +57,8 @@ export component TextPanel inherits VerticalLayout {
     callback import-font();
     /// Keep this title's look for new titles and captions.
     callback set-default();
+    in property <[string]> follow-track-options: ["None"];
+    callback track-set-follow(index: int);
 
     /// Several titles selected together: every knob writes to all of them
     /// and the words, each title's own, are not offered.
@@ -89,6 +93,9 @@ export component TextPanel inherits VerticalLayout {
     property <float> last-h;
     property <float> offset-x;
     property <float> offset-y;
+    property <float> scale;
+    property <float> rotation;
+    property <float> clip-opacity;
     property <int> weight-index;
 
     property <[float]> weights: [400, 500, 600, 700];
@@ -114,6 +121,9 @@ export component TextPanel inherits VerticalLayout {
         root.h-mode = root.box-h > 0 ? 0 : 1;
         root.offset-x = root.selected.offset-x;
         root.offset-y = root.selected.offset-y;
+        root.scale = root.selected.scale;
+        root.rotation = root.selected.rotation;
+        root.clip-opacity = root.selected.opacity;
         root.weight-index = root.selected.font-weight >= 700 ? 3
             : root.selected.font-weight >= 600 ? 2
             : root.selected.font-weight >= 500 ? 1 : 0;
@@ -798,18 +808,54 @@ export component TextPanel inherits VerticalLayout {
         }
     }
 
-    // ── position ─────────────────────────────────────────────────────────
+    // ── position & keyframes ──────────────────────────────────────────────
     Section {
         position := SectionHeader {
             title: I18n.t("textPanel.position");
             collapsible: true;
-            summary: InspectorFmt.format(ParamFormat.centred, root.offset-x)
+            summary: "\{Math.round(root.scale * 100)}% · "
+                + InspectorFmt.format(ParamFormat.centred, root.offset-x)
                 + " · " + InspectorFmt.format(ParamFormat.centred, root.offset-y);
+            Rectangle {
+                width: 17px;
+                height: 17px;
+                text-all-key-btn := KeyButton {
+                    glyph: Glyph.keyframe;
+                    filled: Keyframes.all-here;
+                    enabled: Keyframes.available;
+                    tint: Keyframes.all-here || Keyframes.any-here ? Theme.accent : Theme.fg-dim;
+                    clicked => { Keyframes.toggle-all(); }
+                }
+                Tip {
+                    text: Keyframes.all-here
+                        ? "Remove All Transform Keyframes"
+                        : "Select All (Keyframe All Transform Properties)";
+                    active: text-all-key-btn.has-hover;
+                }
+            }
+            Rectangle { width: 18px; }
         }
 
         if position.open: SectionBody {
         Param {
+            label: I18n.t("common.scale");
+            keyable: true;
+            field: ClipField.scale;
+            value <=> root.scale;
+            minimum: 0.05;
+            maximum: 8;
+            step: 0.01;
+            default-value: 1;
+            fmt: ParamFormat.fraction;
+            unit: "%";
+            unit-scale: 100;
+            changed(v) => { root.set(ClipField.scale, v); root.commit(); }
+        }
+
+        Param {
             label: I18n.t("textPanel.horizontal");
+            keyable: true;
+            field: ClipField.offset-x;
             value <=> root.offset-x;
             minimum: -0.5;
             maximum: 0.5;
@@ -823,6 +869,8 @@ export component TextPanel inherits VerticalLayout {
 
         Param {
             label: I18n.t("textPanel.vertical");
+            keyable: true;
+            field: ClipField.offset-y;
             value <=> root.offset-y;
             minimum: -0.5;
             maximum: 0.5;
@@ -833,6 +881,51 @@ export component TextPanel inherits VerticalLayout {
             unit-scale: 100;
             changed(v) => { root.set(ClipField.offset-y, v); root.commit(); }
         }
+
+        Param {
+            label: I18n.t("common.rotation");
+            keyable: true;
+            field: ClipField.rotation;
+            value <=> root.rotation;
+            minimum: -180;
+            maximum: 180;
+            step: 1;
+            default-value: 0;
+            fmt: ParamFormat.degrees;
+            unit: "°";
+            changed(v) => { root.set(ClipField.rotation, v); root.commit(); }
         }
+
+        Param {
+            label: I18n.t("common.opacity");
+            keyable: true;
+            field: ClipField.opacity;
+            value <=> root.clip-opacity;
+            minimum: 0;
+            maximum: 1;
+            step: 0.01;
+            default-value: 1;
+            fmt: ParamFormat.fraction;
+            unit: "%";
+            unit-scale: 100;
+            changed(v) => { root.set(ClipField.opacity, v); root.commit(); }
+        }
+
+        Row {
+            label: "Follow Track";
+            label-width: root.label-w;
+            Select {
+                options: root.follow-track-options;
+                current: root.selected.follow-track-index;
+                changed(index) => { root.track-set-follow(index); }
+            }
+        }
+        }
+    }
+
+    InlineKeyframesSection {
+        selected: root.selected;
+        show-stretch: false;
+        show-corner-radius: false;
     }
 }

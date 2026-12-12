@@ -1039,6 +1039,385 @@ impl Studio {
         self.replace_clip_with_item(&clip_id, item, &label);
     }
 
+    // ── motion tracking (single-target NCC, Gimbal Lock, Follow Track) ──
+
+    /// Toggles the interactive target reticle on the Preview canvas for the
+    /// currently selected Video clip.
+    pub fn track_toggle_pointer(&mut self) {
+        let Some(id) = self.sole_selection() else {
+            self.track_pointer_on = false;
+            return;
+        };
+        let Some(clip) = self.clip(&id).cloned() else {
+            self.track_pointer_on = false;
+            return;
+        };
+        if clip.kind != model::ClipKind::Video {
+            self.track_pointer_on = false;
+            return;
+        }
+        self.track_pointer_on = !self.track_pointer_on;
+        if self.track_pointer_on && clip.motion_track.is_none() {
+            let source_at = (clip.source_start
+                + (self.playhead - clip.start).max(0.0) * clip.speed.max(0.0625))
+            .max(0.0);
+            let mt = model::MotionTrack {
+                anchor_at: source_at,
+                ..Default::default()
+            };
+            self.apply(Command::UpdateClip {
+                clip_id: id,
+                patch: concup_project::commands::ClipPatch {
+                    motion_track: Some(Some(mt)),
+                    ..Default::default()
+                },
+            });
+        }
+    }
+
+    /// Moves the selected Video clip's motion-tracking target center in
+    /// normalized stage coordinates (`0..=1`).
+    pub fn track_move_target(&mut self, x: f32, y: f32) {
+        let Some(id) = self.sole_selection() else {
+            return;
+        };
+        let Some(clip) = self.clip(&id).cloned() else {
+            return;
+        };
+        if clip.kind != model::ClipKind::Video || self.locked(&clip.track_id) {
+            return;
+        }
+        let source_at = (clip.source_start
+            + (self.playhead - clip.start).max(0.0) * clip.speed.max(0.0625))
+        .max(0.0);
+        let mut mt = clip.motion_track.unwrap_or_default();
+        mt.target_x = f64::from(x).clamp(0.0, 1.0);
+        mt.target_y = f64::from(y).clamp(0.0, 1.0);
+        mt.anchor_at = source_at;
+        mt.points.clear();
+        let _ = self.edit_clip_direct(&id, |c| c.motion_track = Some(mt));
+    }
+
+    /// Resizes the selected Video clip's motion-tracking target box in
+    /// normalized stage coordinates (`0.02..=0.5`).
+    pub fn track_resize_target(&mut self, w: f32, h: f32) {
+        let Some(id) = self.sole_selection() else {
+            return;
+        };
+        let Some(clip) = self.clip(&id).cloned() else {
+            return;
+        };
+        if clip.kind != model::ClipKind::Video || self.locked(&clip.track_id) {
+            return;
+        }
+        let mut mt = clip.motion_track.unwrap_or_default();
+        mt.target_w = f64::from(w).clamp(0.02, 0.5);
+        mt.target_h = f64::from(h).clamp(0.02, 0.5);
+        let _ = self.edit_clip_direct(&id, |c| c.motion_track = Some(mt));
+    }
+
+    /// Commits any in-flight target reticle edit into the Undo/Redo stack.
+    pub fn track_commit_target(&mut self) {
+        self.flush_commit();
+    }
+
+    fn edit_clip_direct(&mut self, id: &str, f: impl FnOnce(&mut Clip)) -> bool {
+        let Some(clip) = self.clip(id).cloned() else {
+            return false;
+        };
+        let mut after = clip.clone();
+        f(&mut after);
+        if after == clip {
+            return false;
+        }
+        let commands = crate::studio::clip_edit_commands(id, &clip, &after, self.prefs.magnetic);
+        if commands.is_empty() {
+            return false;
+        }
+        for cmd in commands {
+            let _ = self.apply(cmd);
+        }
+        true
+    }
+
+    /// Runs frame-by-frame motion tracking in the requested direction:
+    /// `0` = Forward, `1` = Backward, `2` = Full Clip.
+    pub fn track_run(&mut self, mode: i32) {
+        if self.track_job.is_some() || self.host.trackers.is_busy() {
+            return;
+        }
+        let Some(id) = self.sole_selection() else {
+            return;
+        };
+        let Some(clip) = self.clip(&id).cloned() else {
+            return;
+        };
+        if clip.kind != model::ClipKind::Video || self.locked(&clip.track_id) {
+            return;
+        }
+        let Some(media) = self.project().media_by_id(&clip.media_id).cloned() else {
+            return;
+        };
+        let speed = clip.speed.max(0.0625);
+        let clip_start = clip.source_start.max(0.0);
+        let clip_end = clip_start + clip.duration * speed;
+        let playhead_src =
+            (clip_start + (self.playhead - clip.start).max(0.0) * speed).clamp(clip_start, clip_end);
+        let mt = clip.motion_track.clone().unwrap_or(model::MotionTrack {
+            anchor_at: playhead_src,
+            ..Default::default()
+        });
+        let direction = match mode {
+            0 => concup_host::TrackDirection::Forward,
+            1 => concup_host::TrackDirection::Backward,
+            _ => concup_host::TrackDirection::Full,
+        };
+        let anchor_at = if mt.anchor_at >= clip_start && mt.anchor_at <= clip_end {
+            mt.anchor_at
+        } else {
+            playhead_src
+        };
+
+        let request = concup_host::TrackRequest {
+            media_path: media.path,
+            media_size: media.width.zip(media.height),
+            clip_start,
+            clip_end,
+            anchor_at,
+            target_x: mt.target_x,
+            target_y: mt.target_y,
+            target_w: mt.target_w,
+            target_h: mt.target_h,
+            direction,
+        };
+
+        self.track_job = Some((id.clone(), 0.0));
+        let trackers = Arc::clone(&self.host.trackers);
+        let epoch = self.project_epoch();
+        std::thread::Builder::new()
+            .name("motion-track".into())
+            .spawn(move || {
+                let mut last = -1.0_f32;
+                let result = trackers.track(&request, &mut |fraction| {
+                    if fraction - last >= 0.02 || fraction >= 1.0 {
+                        last = fraction;
+                        on_ui_in_project(epoch, move |studio, _, _| {
+                            if let Some((_, progress)) = studio.track_job.as_mut() {
+                                *progress = fraction;
+                            }
+                        });
+                    }
+                });
+                on_ui_in_project(epoch, move |studio, _, _| {
+                    studio.track_job = None;
+                    match result {
+                        Ok(samples) => {
+                            let Some(current) = studio.clip(&id).cloned() else {
+                                return;
+                            };
+                            let mut next_mt = current.motion_track.unwrap_or(mt);
+                            next_mt.anchor_at = anchor_at;
+                            next_mt.points = samples
+                                .into_iter()
+                                .map(|s| model::TrackPoint {
+                                    at: s.at,
+                                    target_x: s.target_x,
+                                    target_y: s.target_y,
+                                    delta_x: s.delta_x,
+                                    delta_y: s.delta_y,
+                                })
+                                .collect();
+                            let _ = studio.apply(Command::UpdateClip {
+                                clip_id: id,
+                                patch: concup_project::commands::ClipPatch {
+                                    motion_track: Some(Some(next_mt)),
+                                    ..Default::default()
+                                },
+                            });
+                            studio.host.monitor.invalidate_plan();
+                            studio.request_preview();
+                            studio.notify("Motion tracking complete", false);
+                        }
+                        Err(concup_core::Halt::Cancelled) => {}
+                        Err(concup_core::Halt::Error(error)) => {
+                            studio.notify(&format!("Motion tracking failed: {error}"), true);
+                        }
+                    }
+                });
+            })
+            .ok();
+    }
+
+    /// Clears motion tracking data from the selected Video clip.
+    pub fn track_clear(&mut self) {
+        if self.track_job.is_some() {
+            self.host.trackers.cancel();
+            self.track_job = None;
+        }
+        let Some(id) = self.sole_selection() else {
+            return;
+        };
+        self.track_pointer_on = false;
+        let _ = self.apply(Command::UpdateClip {
+            clip_id: id,
+            patch: concup_project::commands::ClipPatch {
+                motion_track: Some(None),
+                ..Default::default()
+            },
+        });
+        self.host.monitor.invalidate_plan();
+        self.request_preview();
+    }
+
+    /// Toggles Mode A: Gimbal Lock (target stabilization) on the selected Video clip.
+    pub fn track_set_gimbal(&mut self, on: bool) {
+        let Some(id) = self.sole_selection() else {
+            return;
+        };
+        let Some(clip) = self.clip(&id).cloned() else {
+            return;
+        };
+        if clip.kind != model::ClipKind::Video || self.locked(&clip.track_id) {
+            return;
+        }
+        let mut mt = clip.motion_track.unwrap_or_default();
+        mt.gimbal_lock = on;
+        let _ = self.apply(Command::UpdateClip {
+            clip_id: id,
+            patch: concup_project::commands::ClipPatch {
+                motion_track: Some(Some(mt)),
+                ..Default::default()
+            },
+        });
+        self.host.monitor.invalidate_plan();
+        self.request_preview();
+    }
+
+    /// Toggles Auto-Zoom to hide borders during Gimbal Lock.
+    pub fn track_set_auto_zoom(&mut self, on: bool) {
+        let Some(id) = self.sole_selection() else {
+            return;
+        };
+        let Some(clip) = self.clip(&id).cloned() else {
+            return;
+        };
+        if clip.kind != model::ClipKind::Video || self.locked(&clip.track_id) {
+            return;
+        }
+        let mut mt = clip.motion_track.unwrap_or_default();
+        mt.auto_zoom = on;
+        let _ = self.apply(Command::UpdateClip {
+            clip_id: id,
+            patch: concup_project::commands::ClipPatch {
+                motion_track: Some(Some(mt)),
+                ..Default::default()
+            },
+        });
+        self.host.monitor.invalidate_plan();
+        self.request_preview();
+    }
+
+    /// Sets temporal smoothing (`0..=1`) for the selected clip's motion track.
+    pub fn track_set_smoothing(&mut self, value: f32) {
+        let Some(id) = self.sole_selection() else {
+            return;
+        };
+        let Some(clip) = self.clip(&id).cloned() else {
+            return;
+        };
+        if clip.kind != model::ClipKind::Video || self.locked(&clip.track_id) {
+            return;
+        }
+        let mut mt = clip.motion_track.unwrap_or_default();
+        mt.smoothing = f64::from(value).clamp(0.0, 1.0);
+        let _ = self.apply(Command::UpdateClip {
+            clip_id: id,
+            patch: concup_project::commands::ClipPatch {
+                motion_track: Some(Some(mt)),
+                ..Default::default()
+            },
+        });
+        self.host.monitor.invalidate_plan();
+        self.request_preview();
+    }
+
+    /// Lists `("clip_id", "Display Name")` pairs for the "Follow Track" dropdown,
+    /// starting with `("", "None")` followed by every tracked clip other than `selected_id`.
+    pub fn follow_track_options(&self, selected_id: &str) -> Vec<(String, String)> {
+        let mut out = vec![(String::new(), "None".to_owned())];
+        for clip in &self.project().active().clips {
+            if clip.id != selected_id
+                && let Some(mt) = &clip.motion_track
+                && !mt.points.is_empty()
+            {
+                let label = if clip.name.is_empty() {
+                    format!("Tracked Clip ({})", &clip.id)
+                } else {
+                    clip.name.clone()
+                };
+                out.push((clip.id.clone(), label));
+            }
+        }
+        out
+    }
+
+    /// Links/unlinks the selected clip (Text, Sticker, Image, or Overlay Video)
+    /// to follow a tracked clip by dropdown index (`0` = None).
+    pub fn track_set_follow(&mut self, index: i32) {
+        let Some(id) = self.sole_selection() else {
+            return;
+        };
+        let Some(clip) = self.clip(&id).cloned() else {
+            return;
+        };
+        if self.locked(&clip.track_id) {
+            return;
+        }
+        let options = self.follow_track_options(&id);
+        let target_id = options
+            .get(index.max(0) as usize)
+            .map(|(cid, _)| cid.clone())
+            .filter(|cid| !cid.is_empty());
+        let _ = self.apply(Command::UpdateClip {
+            clip_id: id,
+            patch: concup_project::commands::ClipPatch {
+                follow_track: Some(target_id),
+                ..Default::default()
+            },
+        });
+        self.host.monitor.invalidate_plan();
+        self.request_preview();
+    }
+
+    /// Returns `(active, x, y, w, h)` for the Preview canvas target reticle.
+    pub fn track_target_overlay(&self) -> (bool, f32, f32, f32, f32) {
+        if !self.track_pointer_on {
+            return (false, 0.5, 0.5, 0.12, 0.12);
+        }
+        let Some(id) = self.sole_selection() else {
+            return (false, 0.5, 0.5, 0.12, 0.12);
+        };
+        let Some(clip) = self.clip(&id) else {
+            return (false, 0.5, 0.5, 0.12, 0.12);
+        };
+        if clip.kind != model::ClipKind::Video {
+            return (false, 0.5, 0.5, 0.12, 0.12);
+        }
+        let mt = clip.motion_track.as_ref();
+        let (x, y) = match mt {
+            Some(m) if !m.points.is_empty() => {
+                let src = (clip.source_start
+                    + (self.playhead - clip.start).max(0.0) * clip.speed.max(0.0625))
+                .max(0.0);
+                m.eval_target_at(src)
+            }
+            Some(m) => (m.target_x, m.target_y),
+            None => (0.5, 0.5),
+        };
+        let (w, h) = mt.map_or((0.12, 0.12), |m| (m.target_w, m.target_h));
+        (true, x as f32, y as f32, w as f32, h as f32)
+    }
+
     /// The Mode row: 0 off, 1 automatic, 2 custom. The chroma rows are the
     /// inspector's own business, on the chain.
     pub fn cutout_mode(&mut self, mode: i32) {
