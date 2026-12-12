@@ -270,6 +270,7 @@ pub struct Animation {
     /// clip - so it is a track here and not a second mechanism somewhere
     /// else. Nothing in the compositor reads it; the mixer does.
     pub volume: Track,
+    /// Rounded corner radius percentage (`0.0..=100.0`).
     pub corner_radius: Track,
 }
 
