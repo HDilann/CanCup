@@ -85,6 +85,8 @@ export global KeyEditor {
     callback jump(at: float);
     /// Move the key at `from` to `to`, keeping its value and ease.
     callback move-key(field: ClipField, param: string, from: float, to: float);
+    /// Delete a single keyframe at `at` on `field`/`param`.
+    callback delete-key(field: ClipField, param: string, at: float);
     /// Move the key at `from` to `to` and give it `value`, a fraction of
     /// the row's range, keeping its ease: a drag in the curve view.
     callback drag-key(field: ClipField, param: string, from: float, to: float, value: float);

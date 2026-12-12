@@ -1593,10 +1593,15 @@ export component InlineKeyRow inherits Rectangle {
     in property <ClipField> field;
     in property <KeyRowData> row-data;
     in property <bool> selected;
+    in property <bool> has-selected-key;
+    in property <float> selected-key-at;
     in property <[string]> ease-options: ["Linear", "Ease In", "Ease Out", "Ease In-Out", "Cubic Spline"];
     in-out property <int> ease-choice: 0;
 
     callback select-track();
+    callback select-key(at: float);
+    callback delete-selected-key();
+    callback context-delete-key(at: float, abs-x: length, abs-y: length);
 
     property <ClipKeyData> state: Keyframes.row(root.field);
 
@@ -1652,6 +1657,13 @@ export component InlineKeyRow inherits Rectangle {
             }
 
             IconButton {
+                glyph: Glyph.trash;
+                enabled: Keyframes.available && root.selected && root.has-selected-key;
+                label: "Delete Key";
+                clicked => { root.delete-selected-key(); }
+            }
+
+            IconButton {
                 glyph: Glyph.close;
                 enabled: Keyframes.available && root.state.keyed;
                 label: I18n.t("common.delete");
@@ -1686,6 +1698,8 @@ export component InlineKeyRow inherits Rectangle {
                 for key in root.row-data.keys: TouchArea {
                     property <bool> dragging;
                     property <float> drag-at: key.at;
+                    property <bool> is-selected: root.selected && root.has-selected-key
+                        && Math.abs(key.at - root.selected-key-at) < 0.002;
                     x: 6px + (self.dragging ? self.drag-at : key.at) * Math.max(1px, lane.width - 12px) - 6px;
                     y: (parent.height - 14px) / 2;
                     width: 12px;
@@ -1700,25 +1714,35 @@ export component InlineKeyRow inherits Rectangle {
                         viewbox-width: 10;
                         viewbox-height: 10;
                         commands: "M 5 0.75 L 9.25 5 L 5 9.25 L 0.75 5 Z";
-                        fill: key.here ? Theme.accent : Theme.field;
-                        stroke: Theme.accent;
-                        stroke-width: 1.5px;
+                        fill: self.is-selected ? #FFD60A : (key.here ? Theme.accent : Theme.field);
+                        stroke: self.is-selected ? #FFFFFF : Theme.accent;
+                        stroke-width: self.is-selected ? 2px : 1.5px;
                     }
 
                     pointer-event(event) => {
                         if (event.button == PointerEventButton.left) {
                             if (event.kind == PointerEventKind.down) {
                                 root.select-track();
+                                root.select-key(key.at);
                                 self.dragging = true;
                                 self.drag-at = key.at;
                             } else if (event.kind == PointerEventKind.up && self.dragging) {
                                 self.dragging = false;
                                 if (Math.abs(self.drag-at - key.at) > 0.002) {
                                     KeyEditor.move-key(root.field, "", key.at, self.drag-at);
+                                    root.select-key(self.drag-at);
                                 } else {
                                     KeyEditor.jump(key.at);
                                 }
                             }
+                        } else if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+                            root.select-track();
+                            root.select-key(key.at);
+                            root.context-delete-key(
+                                key.at,
+                                self.absolute-position.x + self.mouse-x,
+                                self.absolute-position.y + self.mouse-y
+                            );
                         }
                     }
 
@@ -1758,9 +1782,19 @@ export component InlineKeyframesSection inherits VerticalLayout {
     in-out property <bool> open;
 
     init => { root.sync-from-active(); }
-    changed selected => { root.sync-from-active(); }
+    changed selected => {
+        root.has-selected-key = false;
+        root.kf-menu-open = false;
+        root.sync-from-active();
+    }
 
     property <ClipField> active-key-field: ClipField.scale;
+    property <bool> has-selected-key;
+    property <ClipField> selected-key-field: ClipField.scale;
+    property <float> selected-key-at: 0;
+    property <bool> kf-menu-open;
+    property <length> kf-menu-x;
+    property <length> kf-menu-y;
     property <bool> custom-curve-open;
     property <float> curve-x1: 0.42;
     property <float> curve-y1: 0.0;
@@ -1818,8 +1852,26 @@ export component InlineKeyframesSection inherits VerticalLayout {
         }
     }
 
-    Section {
-        inline-kf := SectionHeader {
+    function delete-selected-key() {
+        if (root.has-selected-key) {
+            KeyEditor.delete-key(root.selected-key-field, "", root.selected-key-at);
+            root.has-selected-key = false;
+            root.kf-menu-open = false;
+        }
+    }
+
+    kf-focus := FocusScope {
+        key-pressed(event) => {
+            if (root.has-selected-key && (event.text == Key.Delete || event.text == Key.Backspace)) {
+                root.delete-selected-key();
+                return accept;
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            Section {
+                inline-kf := SectionHeader {
             title: I18n.t("common.keyframes");
             collapsible: true;
             open <=> root.open;
@@ -1844,9 +1896,33 @@ export component InlineKeyframesSection inherits VerticalLayout {
                     field: row.field;
                     row-data: row;
                     selected: root.active-key-field == row.field;
+                    has-selected-key: root.has-selected-key && root.selected-key-field == row.field;
+                    selected-key-at: root.selected-key-at;
                     select-track => {
                         root.active-key-field = row.field;
+                        if (root.selected-key-field != row.field) {
+                            root.has-selected-key = false;
+                        }
                         root.sync-from-active();
+                    }
+                    select-key(at) => {
+                        root.selected-key-field = row.field;
+                        root.selected-key-at = at;
+                        root.has-selected-key = true;
+                        root.kf-menu-open = false;
+                        kf-focus.focus();
+                    }
+                    delete-selected-key => {
+                        root.delete-selected-key();
+                    }
+                    context-delete-key(at, abs-x, abs-y) => {
+                        root.selected-key-field = row.field;
+                        root.selected-key-at = at;
+                        root.has-selected-key = true;
+                        root.kf-menu-x = Math.clamp(abs-x - kf-focus.absolute-position.x, 4px, Math.max(4px, kf-focus.width - 134px));
+                        root.kf-menu-y = Math.clamp(abs-y - kf-focus.absolute-position.y, 4px, Math.max(4px, kf-focus.height - 36px));
+                        root.kf-menu-open = true;
+                        kf-focus.focus();
                     }
                 }
             }
@@ -2162,6 +2238,54 @@ export component InlineKeyframesSection inherits VerticalLayout {
                 }
             }
         }
+    }
+    }
+
+    if root.kf-menu-open: TouchArea {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        clicked => { root.kf-menu-open = false; }
+    }
+
+    if root.kf-menu-open: Rectangle {
+        x: root.kf-menu-x;
+        y: root.kf-menu-y;
+        width: 130px;
+        height: 30px;
+        background: #0A0A0A;
+        border-width: 1px;
+        border-color: #1F1F1F;
+        border-radius: Theme.r-sm;
+
+        Rectangle {
+            x: 2px;
+            y: 2px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            border-radius: Theme.r-xs;
+            background: menu-del-touch.has-hover ? #1A1A1A : Colors.transparent;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 6px;
+                Text {
+                    text: "Delete Keyframe";
+                    color: #FF453A;
+                    font-size: Theme.fs-xs;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+            }
+
+            menu-del-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.delete-selected-key(); }
+            }
+        }
+    }
     }
 }
 

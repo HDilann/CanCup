@@ -1486,6 +1486,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                                       to: f32| {
             state.move_key(field, param.as_str(), from, to);
         }));
+        editor.on_delete_key(on_lanes!(
+            |state, field: ClipField, param: SharedString, at: f32| {
+                state.delete_key(field, param.as_str(), at);
+            }
+        ));
         editor.on_set_ease(on_lanes!(|state,
                                       field: ClipField,
                                       param: SharedString,

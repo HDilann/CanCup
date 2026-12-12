@@ -481,6 +481,45 @@ impl Studio {
         rows
     }
 
+    /// Deletes a single keyframe at `at` (`0..=1` of the clip) on `field`/`param`.
+    pub fn delete_key(&mut self, field: ClipField, param: &str, at: f32) {
+        let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)) else {
+            return;
+        };
+        let clip_id = clip.id.clone();
+        let at = f64::from(at).clamp(0.0, 1.0);
+        if let Some(number) = masks::mask_number_of(field).filter(|_| !param.is_empty()) {
+            let Some(mask) = clip.masks.iter().find(|mask| mask.id == param) else {
+                return;
+            };
+            let Some(key) = mask
+                .keys_on(number)
+                .iter()
+                .find(|key| (key.at - at).abs() <= model::KEY_EPSILON)
+                .copied()
+            else {
+                return;
+            };
+            self.apply(Command::ClearMaskKey {
+                clip_id,
+                mask_id: param.to_owned(),
+                number: number.to_owned(),
+                at: key.at,
+            });
+            return;
+        }
+        if param.is_empty()
+            && let Some(property) = Self::key_property_of(field)
+            && clip.key_at(property, at).is_some()
+        {
+            self.apply(Command::ClearClipKey {
+                clip_id,
+                property,
+                at,
+            });
+        }
+    }
+
     /// Moves the key at `from` to `to` and gives it `fraction` of its
     /// row's range, keeping its ease: a drag of a handle in the curve view.
     pub fn drag_key(&mut self, field: ClipField, param: &str, from: f32, to: f32, fraction: f32) {
