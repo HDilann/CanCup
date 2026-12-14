@@ -210,9 +210,9 @@ export component Seat inherits Rectangle {
             track-target-y: Editor.track-target-y;
             track-target-w: Editor.track-target-w;
             track-target-h: Editor.track-target-h;
-            track-target-moved(x, y) => { Editor.track-target-moved(x, y); }
-            track-target-resized(w, h) => { Editor.track-target-resized(w, h); }
-            track-target-commit => { Editor.track-target-commit(); }
+            track-target-moved(x, y) => { Editor.track-move-target(x, y); }
+            track-target-resized(w, h) => { Editor.track-resize-target(w, h); }
+            track-target-commit => { Editor.track-commit-target(); }
 
             play-toggled => { Editor.play-toggled(); }
             seek(seconds) => {
