@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use concup_core::{Halt, Rational};
-use concup_media::{DecodeOptions, Decoder};
+use concup_media::{DecodeOptions, Decoder, FrameSource};
 use concup_vision::stabilize::track::Gray;
 use concup_vision::track::TargetTracker;
 
