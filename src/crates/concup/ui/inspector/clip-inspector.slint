@@ -1695,7 +1695,7 @@ export component InlineKeyRow inherits Rectangle {
                     background: Theme.playhead;
                 }
 
-                for key in root.row-data.keys: TouchArea {
+                for key in root.row-data.keys: key-dot := TouchArea {
                     property <bool> dragging;
                     property <float> drag-at: key.at;
                     property <bool> is-selected: root.selected && root.has-selected-key
@@ -1714,9 +1714,9 @@ export component InlineKeyRow inherits Rectangle {
                         viewbox-width: 10;
                         viewbox-height: 10;
                         commands: "M 5 0.75 L 9.25 5 L 5 9.25 L 0.75 5 Z";
-                        fill: self.is-selected ? #FFD60A : (key.here ? Theme.accent : Theme.field);
-                        stroke: self.is-selected ? #FFFFFF : Theme.accent;
-                        stroke-width: self.is-selected ? 2px : 1.5px;
+                        fill: key-dot.is-selected ? #FFD60A : (key.here ? Theme.accent : Theme.field);
+                        stroke: key-dot.is-selected ? #FFFFFF : Theme.accent;
+                        stroke-width: key-dot.is-selected ? 2px : 1.5px;
                     }
 
                     pointer-event(event) => {
