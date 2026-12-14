@@ -111,7 +111,7 @@ impl Studio {
                 samples: track_samples,
             };
             let (tdx, tdy) = offset.at(
-                concup_core::Rational::approximate(self.playhead)
+                concup_core::Rational::approximate(f64::from(self.playhead))
                     .unwrap_or(concup_core::Rational::ZERO),
             );
             placed.scale = (placed.scale * offset.scale).max(0.001);

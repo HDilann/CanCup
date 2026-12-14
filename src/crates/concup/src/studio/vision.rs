@@ -1059,7 +1059,7 @@ impl Studio {
         self.track_pointer_on = !self.track_pointer_on;
         if self.track_pointer_on && clip.motion_track.is_none() {
             let source_at = (clip.source_start
-                + (self.playhead - clip.start).max(0.0) * clip.speed.max(0.0625))
+                + (f64::from(self.playhead) - clip.start).max(0.0) * clip.speed.max(0.0625))
             .max(0.0);
             let mt = model::MotionTrack {
                 anchor_at: source_at,
@@ -1088,7 +1088,7 @@ impl Studio {
             return;
         }
         let source_at = (clip.source_start
-            + (self.playhead - clip.start).max(0.0) * clip.speed.max(0.0625))
+            + (f64::from(self.playhead) - clip.start).max(0.0) * clip.speed.max(0.0625))
         .max(0.0);
         let mut mt = clip.motion_track.unwrap_or_default();
         mt.target_x = f64::from(x).clamp(0.0, 1.0);
@@ -1162,7 +1162,8 @@ impl Studio {
         let clip_start = clip.source_start.max(0.0);
         let clip_end = clip_start + clip.duration * speed;
         let playhead_src =
-            (clip_start + (self.playhead - clip.start).max(0.0) * speed).clamp(clip_start, clip_end);
+            (clip_start + (f64::from(self.playhead) - clip.start).max(0.0) * speed)
+                .clamp(clip_start, clip_end);
         let mt = clip.motion_track.clone().unwrap_or(model::MotionTrack {
             anchor_at: playhead_src,
             ..Default::default()
@@ -1193,7 +1194,7 @@ impl Studio {
 
         self.track_job = Some((id.clone(), 0.0));
         let trackers = Arc::clone(&self.host.trackers);
-        let epoch = self.project_epoch();
+        let epoch = crate::host::project_epoch();
         std::thread::Builder::new()
             .name("motion-track".into())
             .spawn(move || {
@@ -1238,8 +1239,8 @@ impl Studio {
                             studio.request_preview();
                             studio.notify("Motion tracking complete", false);
                         }
-                        Err(concup_core::Halt::Cancelled) => {}
-                        Err(concup_core::Halt::Error(error)) => {
+                        Err(Halt::Cancelled) => {}
+                        Err(Halt::Failed(error)) => {
                             studio.notify(&format!("Motion tracking failed: {error}"), true);
                         }
                     }
@@ -1407,7 +1408,7 @@ impl Studio {
         let (x, y) = match mt {
             Some(m) if !m.points.is_empty() => {
                 let src = (clip.source_start
-                    + (self.playhead - clip.start).max(0.0) * clip.speed.max(0.0625))
+                    + (f64::from(self.playhead) - clip.start).max(0.0) * clip.speed.max(0.0625))
                 .max(0.0);
                 m.eval_target_at(src)
             }
