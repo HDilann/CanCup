@@ -212,7 +212,7 @@ impl MonitorPane {
                 if (spec.time - f64::from(studio.preview_time())).abs() < 1e-6
                     && self.refine_revision == studio.preview_revision
                 {
-                    self.show(result, spec, studio);
+                    self.show(result, spec, self.refine_revision, studio);
                 }
                 if (self.wanted || self.refine_revision != studio.preview_revision) && !self.busy {
                     self.request(studio, Lane::Main);

@@ -15,6 +15,7 @@ pub const SEAT_MIN_GRAB: f32 = 64.0;
 /// The gutter between the halves of a split, and the margin round the lot.
 pub const SEAT_GAP: f32 = 8.0;
 
+#[derive(Clone)]
 pub enum Dock {
     /// One view, filling its box.
     Leaf(PaneKind),

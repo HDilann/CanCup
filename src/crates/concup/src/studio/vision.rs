@@ -1502,11 +1502,10 @@ impl Studio {
         if clip.kind != model::ClipKind::Video {
             return (false, 0.5, 0.5, 0.12, 0.12);
         }
-        let (vx, vy, vw, vh) = if let Some((_, dx, dy, dw, dh)) = self
+        let (vx, vy, vw, vh) = if let Some(&(_, dx, dy, dw, dh)) = self
             .track_draft
             .as_ref()
             .filter(|(did, ..)| did == &id)
-            .copied()
         {
             (dx, dy, dw, dh)
         } else {
