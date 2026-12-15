@@ -97,11 +97,17 @@ impl WGPUSurface {
             .unwrap_or_else(|| swapchain_capabilities.formats[0]);
         surface_config.format = swapchain_format;
 
-        // Prefer FIFO modes over the Mailbox that `get_default_config` picks on some backends
-        // (it takes the first advertised mode, and DX12 lists Mailbox first), for frame pacing
-        // and better energy efficiency. `AutoVsync` falls back to FifoRelaxed and then Fifo, so
-        // it is supported everywhere.
-        surface_config.present_mode = wgpu::PresentMode::AutoVsync;
+        // Prefer `Mailbox` where supported (e.g. DX12 / Vulkan on multi-monitor
+        // mixed refresh-rate setups) to prevent VSync throttling when moving
+        // windows across monitors; fall back cleanly to `AutoVsync`.
+        surface_config.present_mode = if swapchain_capabilities
+            .present_modes
+            .contains(&wgpu::PresentMode::Mailbox)
+        {
+            wgpu::PresentMode::Mailbox
+        } else {
+            wgpu::PresentMode::AutoVsync
+        };
 
         let error_scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         surface.configure(device, &surface_config);

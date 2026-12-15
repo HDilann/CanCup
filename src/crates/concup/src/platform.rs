@@ -740,9 +740,51 @@ pub fn select_backend(
     Ok(None)
 }
 
-/// Starts a window drag from the title strip.
+/// Starts a native OS window drag from the custom frameless titlebar.
+///
+/// On Windows, calls `ReleaseCapture()` + `SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0)`
+/// directly on pointer-down so Windows DWM moves the window in hardware at each
+/// monitor's native refresh rate without Slint per-pixel layout/GPU redraws.
 pub fn begin_drag(window: &slint::Window) {
-    #[cfg(not(target_os = "android"))]
+    #[cfg(target_os = "windows")]
+    {
+        use slint::winit_030::WinitWindowAccessor;
+        use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        static LAST_DOWN: std::sync::Mutex<Option<std::time::Instant>> =
+            std::sync::Mutex::new(None);
+
+        let now = std::time::Instant::now();
+        let is_double_click = if let Ok(mut last) = LAST_DOWN.lock() {
+            let dbl = last
+                .as_ref()
+                .is_some_and(|prev| now.duration_since(*prev).as_millis() <= 400);
+            *last = if dbl { None } else { Some(now) };
+            dbl
+        } else {
+            false
+        };
+        if is_double_click {
+            toggle_maximize(window);
+            return;
+        }
+
+        let handled = window
+            .with_winit_window(|winit| {
+                if let Ok(handle) = winit.window_handle()
+                    && let RawWindowHandle::Win32(win32) = handle.as_raw()
+                {
+                    concup_host::machine::begin_native_drag(win32.hwnd.get());
+                    return true;
+                }
+                let _ = winit.drag_window();
+                true
+            })
+            .unwrap_or(false);
+        if !handled {
+            return;
+        }
+    }
+    #[cfg(all(not(target_os = "android"), not(target_os = "windows")))]
     {
         use slint::winit_030::WinitWindowAccessor;
         window.with_winit_window(|window| {

@@ -321,6 +321,33 @@ mod os {
     }
 }
 
+/// Hands a frameless titlebar drag directly to Windows DWM via
+/// `ReleaseCapture()` + `WM_NCLBUTTONDOWN(HTCAPTION)`, so the OS compositor
+/// moves the window in hardware at each monitor's native refresh rate.
+#[cfg(target_os = "windows")]
+pub fn begin_native_drag(hwnd: isize) {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        HTCAPTION, SendMessageW, WM_NCLBUTTONDOWN,
+    };
+    if hwnd == 0 {
+        return;
+    }
+    // SAFETY: `hwnd` is a live top-level Win32 window handle obtained from
+    // Slint/winit on the UI thread; releasing capture and posting/sending
+    // `WM_NCLBUTTONDOWN` with `HTCAPTION` enters the standard DWM move loop.
+    unsafe {
+        ReleaseCapture();
+        SendMessageW(
+            hwnd as HWND,
+            WM_NCLBUTTONDOWN,
+            HTCAPTION as WPARAM,
+            0 as LPARAM,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
