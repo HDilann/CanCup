@@ -1710,6 +1710,7 @@ impl Studio {
             follow_track_index: clip
                 .follow_track
                 .as_deref()
+                .filter(|id| !id.is_empty())
                 .and_then(|target_id| {
                     self.follow_track_options(&clip.id)
                         .iter()

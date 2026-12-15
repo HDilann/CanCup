@@ -283,6 +283,18 @@ pub fn resolve_track_offset(
     clip: &concup_project::model::Clip,
     project: &concup_project::model::Project,
 ) -> (f64, Vec<(f64, f64, f64)>) {
+    let out_w = f64::from(project.active().video.width.max(1));
+    let out_h = f64::from(project.active().video.height.max(1));
+    let fit_ratio = |media_id: &str| -> (f64, f64) {
+        let Some(media) = project.media_by_id(media_id) else {
+            return (1.0, 1.0);
+        };
+        let mw = f64::from(media.width.unwrap_or(project.active().video.width).max(1));
+        let mh = f64::from(media.height.unwrap_or(project.active().video.height).max(1));
+        let fit = (out_w / mw).min(out_h / mh);
+        ((mw * fit) / out_w, (mh * fit) / out_h)
+    };
+
     let mut scale_boost = 1.0;
     let mut own_samples: Vec<(f64, f64, f64)> = Vec::new();
     if let Some(mt) = &clip.motion_track
@@ -292,11 +304,13 @@ pub fn resolve_track_offset(
         let zoom = mt.auto_zoom_scale();
         scale_boost *= zoom;
         let speed = clip.speed.max(0.0625);
-        let factor = clip.scale * zoom;
+        let (rx, ry) = fit_ratio(&clip.media_id);
+        let fx = rx * clip.scale * clip.stretch_x * zoom;
+        let fy = ry * clip.scale * clip.stretch_y * zoom;
         for pt in &mt.points {
             let (dx, dy) = mt.eval_delta_at(pt.at);
             let tl_t = clip.start + (pt.at - clip.source_start) / speed;
-            own_samples.push((tl_t, -dx * factor, -dy * factor));
+            own_samples.push((tl_t, -dx * fx, -dy * fy));
         }
     }
 
@@ -308,11 +322,13 @@ pub fn resolve_track_offset(
         && !mt.points.is_empty()
     {
         let speed = target.speed.max(0.0625);
-        let factor = target.scale;
+        let (rx, ry) = fit_ratio(&target.media_id);
+        let fx = rx * target.scale * target.stretch_x;
+        let fy = ry * target.scale * target.stretch_y;
         for pt in &mt.points {
             let (dx, dy) = mt.eval_delta_at(pt.at);
             let tl_t = target.start + (pt.at - target.source_start) / speed;
-            follow_samples.push((tl_t, dx * factor, dy * factor));
+            follow_samples.push((tl_t, dx * fx, dy * fy));
         }
     }
 

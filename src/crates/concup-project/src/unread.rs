@@ -650,6 +650,7 @@ fn read_timeline(
     }
     timeline.tracks = kept;
     timeline.clips = read;
+    timeline.recover_zones();
     Some(timeline)
 }
 

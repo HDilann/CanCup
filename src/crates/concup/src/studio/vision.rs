@@ -1046,17 +1046,21 @@ impl Studio {
     pub fn track_toggle_pointer(&mut self) {
         let Some(id) = self.sole_selection() else {
             self.track_pointer_on = false;
+            self.track_draft = None;
             return;
         };
         let Some(clip) = self.clip(&id).cloned() else {
             self.track_pointer_on = false;
+            self.track_draft = None;
             return;
         };
         if clip.kind != model::ClipKind::Video {
             self.track_pointer_on = false;
+            self.track_draft = None;
             return;
         }
         self.track_pointer_on = !self.track_pointer_on;
+        self.track_draft = None;
         if self.track_pointer_on && clip.motion_track.is_none() {
             let source_at = (clip.source_start
                 + (f64::from(self.playhead) - clip.start).max(0.0) * clip.speed.max(0.0625))
@@ -1075,10 +1079,116 @@ impl Studio {
         }
     }
 
+    fn clip_layer_geometry(
+        &self,
+        clip: &Clip,
+    ) -> (f64, f64, f64, f64, f64, f64) {
+        let (out_w_u, out_h_u) = self.output_size();
+        let out_w = f64::from(out_w_u.max(1));
+        let out_h = f64::from(out_h_u.max(1));
+        let media = self.project().media_by_id(&clip.media_id);
+        let mw = f64::from(media.and_then(|m| m.width).unwrap_or(out_w_u).max(1));
+        let mh = f64::from(media.and_then(|m| m.height).unwrap_or(out_h_u).max(1));
+        let fit = (out_w / mw).min(out_h / mh);
+        let layer_w = (mw * fit * clip.scale * clip.stretch_x).max(1.0);
+        let layer_h = (mh * fit * clip.scale * clip.stretch_y).max(1.0);
+        let cx = (0.5 + clip.offset_x) * out_w;
+        let cy = (0.5 + clip.offset_y) * out_h;
+        (out_w, out_h, layer_w, layer_h, cx, cy)
+    }
+
+    fn stage_to_video_box(
+        &self,
+        clip: &Clip,
+        sx: f64,
+        sy: f64,
+        sw: f64,
+        sh: f64,
+    ) -> (f64, f64, f64, f64) {
+        let (out_w, out_h, layer_w, layer_h, cx, cy) = self.clip_layer_geometry(clip);
+        let vx = ((sx * out_w - cx) / layer_w + 0.5).clamp(0.0, 1.0);
+        let vy = ((sy * out_h - cy) / layer_h + 0.5).clamp(0.0, 1.0);
+        let vw = (sw * out_w / layer_w).clamp(0.02, 0.8);
+        let vh = (sh * out_h / layer_h).clamp(0.02, 0.8);
+        (vx, vy, vw, vh)
+    }
+
+    fn video_to_stage_box(
+        &self,
+        clip: &Clip,
+        vx: f64,
+        vy: f64,
+        vw: f64,
+        vh: f64,
+    ) -> (f64, f64, f64, f64) {
+        let (out_w, out_h, layer_w, layer_h, cx, cy) = self.clip_layer_geometry(clip);
+        let sx = ((cx + (vx - 0.5) * layer_w) / out_w).clamp(0.0, 1.0);
+        let sy = ((cy + (vy - 0.5) * layer_h) / out_h).clamp(0.0, 1.0);
+        let sw = (vw * layer_w / out_w).clamp(0.02, 0.8);
+        let sh = (vh * layer_h / out_h).clamp(0.02, 0.8);
+        (sx, sy, sw, sh)
+    }
+
     /// Moves the selected Video clip's motion-tracking target center in
-    /// normalized stage coordinates (`0..=1`).
+    /// normalized stage coordinates (`0..=1`), updating only the lightweight UI draft.
     pub fn track_move_target(&mut self, x: f32, y: f32) {
         let Some(id) = self.sole_selection() else {
+            return;
+        };
+        let Some(clip) = self.clip(&id).cloned() else {
+            return;
+        };
+        if clip.kind != model::ClipKind::Video || self.locked(&clip.track_id) {
+            return;
+        }
+        let (_, _, cur_vw, cur_vh) = self
+            .track_draft
+            .as_ref()
+            .filter(|(did, ..)| did == &id)
+            .map(|&(_, vx, vy, vw, vh)| (vx, vy, vw, vh))
+            .or_else(|| {
+                clip.motion_track
+                    .as_ref()
+                    .map(|m| (m.target_x, m.target_y, m.target_w, m.target_h))
+            })
+            .unwrap_or((0.5, 0.5, 0.12, 0.12));
+        let (vx, vy, _, _) =
+            self.stage_to_video_box(&clip, f64::from(x), f64::from(y), 0.12, 0.12);
+        self.track_draft = Some((id, vx, vy, cur_vw, cur_vh));
+    }
+
+    /// Resizes the selected Video clip's motion-tracking target box in
+    /// normalized stage coordinates (`0.02..=0.5`), updating only the lightweight UI draft.
+    pub fn track_resize_target(&mut self, w: f32, h: f32) {
+        let Some(id) = self.sole_selection() else {
+            return;
+        };
+        let Some(clip) = self.clip(&id).cloned() else {
+            return;
+        };
+        if clip.kind != model::ClipKind::Video || self.locked(&clip.track_id) {
+            return;
+        }
+        let (cur_vx, cur_vy, _, _) = self
+            .track_draft
+            .as_ref()
+            .filter(|(did, ..)| did == &id)
+            .map(|&(_, vx, vy, vw, vh)| (vx, vy, vw, vh))
+            .or_else(|| {
+                clip.motion_track
+                    .as_ref()
+                    .map(|m| (m.target_x, m.target_y, m.target_w, m.target_h))
+            })
+            .unwrap_or((0.5, 0.5, 0.12, 0.12));
+        let (_, _, vw, vh) =
+            self.stage_to_video_box(&clip, 0.5, 0.5, f64::from(w), f64::from(h));
+        self.track_draft = Some((id, cur_vx, cur_vy, vw, vh));
+    }
+
+    /// Commits any in-flight target reticle draft into the Undo/Redo stack.
+    pub fn track_commit_target(&mut self) {
+        let Some((id, vx, vy, vw, vh)) = self.track_draft.take() else {
+            self.flush_commit();
             return;
         };
         let Some(clip) = self.clip(&id).cloned() else {
@@ -1091,34 +1201,22 @@ impl Studio {
             + (f64::from(self.playhead) - clip.start).max(0.0) * clip.speed.max(0.0625))
         .max(0.0);
         let mut mt = clip.motion_track.unwrap_or_default();
-        mt.target_x = f64::from(x).clamp(0.0, 1.0);
-        mt.target_y = f64::from(y).clamp(0.0, 1.0);
-        mt.anchor_at = source_at;
-        mt.points.clear();
-        let _ = self.edit_clip_direct(&id, |c| c.motion_track = Some(mt));
-    }
-
-    /// Resizes the selected Video clip's motion-tracking target box in
-    /// normalized stage coordinates (`0.02..=0.5`).
-    pub fn track_resize_target(&mut self, w: f32, h: f32) {
-        let Some(id) = self.sole_selection() else {
-            return;
-        };
-        let Some(clip) = self.clip(&id).cloned() else {
-            return;
-        };
-        if clip.kind != model::ClipKind::Video || self.locked(&clip.track_id) {
-            return;
+        let moved = (mt.target_x - vx).abs() > 1e-4 || (mt.target_y - vy).abs() > 1e-4;
+        mt.target_x = vx;
+        mt.target_y = vy;
+        mt.target_w = vw;
+        mt.target_h = vh;
+        if moved {
+            mt.anchor_at = source_at;
+            mt.points.clear();
         }
-        let mut mt = clip.motion_track.unwrap_or_default();
-        mt.target_w = f64::from(w).clamp(0.02, 0.5);
-        mt.target_h = f64::from(h).clamp(0.02, 0.5);
-        let _ = self.edit_clip_direct(&id, |c| c.motion_track = Some(mt));
-    }
-
-    /// Commits any in-flight target reticle edit into the Undo/Redo stack.
-    pub fn track_commit_target(&mut self) {
-        self.flush_commit();
+        let _ = self.apply(Command::UpdateClip {
+            clip_id: id,
+            patch: concup_project::commands::ClipPatch {
+                motion_track: Some(Some(mt)),
+                ..Default::default()
+            },
+        });
     }
 
     fn edit_clip_direct(&mut self, id: &str, f: impl FnOnce(&mut Clip)) -> bool {
@@ -1404,19 +1502,31 @@ impl Studio {
         if clip.kind != model::ClipKind::Video {
             return (false, 0.5, 0.5, 0.12, 0.12);
         }
-        let mt = clip.motion_track.as_ref();
-        let (x, y) = match mt {
-            Some(m) if !m.points.is_empty() => {
-                let src = (clip.source_start
-                    + (f64::from(self.playhead) - clip.start).max(0.0) * clip.speed.max(0.0625))
-                .max(0.0);
-                m.eval_target_at(src)
-            }
-            Some(m) => (m.target_x, m.target_y),
-            None => (0.5, 0.5),
+        let (vx, vy, vw, vh) = if let Some((_, dx, dy, dw, dh)) = self
+            .track_draft
+            .as_ref()
+            .filter(|(did, ..)| did == &id)
+            .copied()
+        {
+            (dx, dy, dw, dh)
+        } else {
+            let mt = clip.motion_track.as_ref();
+            let (x, y) = match mt {
+                Some(m) if !m.points.is_empty() => {
+                    let src = (clip.source_start
+                        + (f64::from(self.playhead) - clip.start).max(0.0)
+                            * clip.speed.max(0.0625))
+                    .max(0.0);
+                    m.eval_target_at(src)
+                }
+                Some(m) => (m.target_x, m.target_y),
+                None => (0.5, 0.5),
+            };
+            let (w, h) = mt.map_or((0.12, 0.12), |m| (m.target_w, m.target_h));
+            (x, y, w, h)
         };
-        let (w, h) = mt.map_or((0.12, 0.12), |m| (m.target_w, m.target_h));
-        (true, x as f32, y as f32, w as f32, h as f32)
+        let (sx, sy, sw, sh) = self.video_to_stage_box(clip, vx, vy, vw, vh);
+        (true, sx as f32, sy as f32, sw as f32, sh as f32)
     }
 
     /// The Mode row: 0 off, 1 automatic, 2 custom. The chroma rows are the

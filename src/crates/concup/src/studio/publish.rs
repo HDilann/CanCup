@@ -379,7 +379,15 @@ impl Studio {
                     .collect()
             })
             .unwrap_or_else(|| vec![SharedString::from("None")]);
-        editor.set_follow_track_options(ModelRc::new(VecModel::from(follow_opts)));
+        let shown_follow = editor.get_follow_track_options();
+        let same_follow = shown_follow.row_count() == follow_opts.len()
+            && follow_opts
+                .iter()
+                .enumerate()
+                .all(|(i, label)| shown_follow.row_data(i).as_ref() == Some(label));
+        if !same_follow {
+            editor.set_follow_track_options(ModelRc::new(VecModel::from(follow_opts)));
+        }
 
         editor.set_drop(match &self.drop {
             Some(plan) => DropData {

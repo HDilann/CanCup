@@ -4210,10 +4210,10 @@ impl Timeline {
 
     /// Returns the 3-Zone classification for a track.
     pub fn track_zone(&self, track_id: &str) -> TrackZone {
-        if let Some(track) = self.tracks.iter().find(|t| t.id == track_id) {
-            if let Some(zone) = track.zone {
-                return zone;
-            }
+        if let Some(track) = self.tracks.iter().find(|t| t.id == track_id)
+            && let Some(zone) = track.zone
+        {
+            return zone;
         }
         let index = self.tracks.iter().position(|t| t.id == track_id).unwrap_or(0);
         let count = self.tracks.len();
@@ -4227,6 +4227,82 @@ impl Timeline {
             TrackZone::Audio
         } else {
             TrackZone::Overlay
+        }
+    }
+
+    /// Recovers missing 3-Zone metadata when a project was opened/saved by
+    /// original Concat (which strips `Track::zone`) or uses legacy flat ordering.
+    /// Maps audio-only tracks -> Zone C (`Audio`), primary visual track -> Zone B
+    /// (`Main`), and upper visual tracks -> Zone A (`Overlay`), preserving all clips.
+    pub fn recover_zones(&mut self) {
+        if self.tracks.is_empty() {
+            return;
+        }
+        let missing_zone = self.tracks.iter().any(|t| t.zone.is_none());
+        let has_main = self.tracks.iter().any(|t| t.zone == Some(TrackZone::Main));
+        if !missing_zone && has_main {
+            return;
+        }
+
+        let mut has_visual = vec![false; self.tracks.len()];
+        let mut has_audio = vec![false; self.tracks.len()];
+        for (i, track) in self.tracks.iter().enumerate() {
+            for clip in &self.clips {
+                if clip.track_id == track.id {
+                    match clip.kind {
+                        ClipKind::Audio | ClipKind::SoundLayer => has_audio[i] = true,
+                        ClipKind::Video
+                        | ClipKind::Image
+                        | ClipKind::Text
+                        | ClipKind::Shape
+                        | ClipKind::Layer
+                        | ClipKind::Transition => has_visual[i] = true,
+                    }
+                }
+            }
+        }
+
+        let mut main_idx = self
+            .tracks
+            .iter()
+            .position(|t| t.zone == Some(TrackZone::Main));
+        if main_idx.is_none() {
+            main_idx = has_visual.iter().position(|&v| v).or_else(|| {
+                let n = self.tracks.len();
+                if n <= 1 {
+                    Some(0)
+                } else {
+                    Some(1.min(n - 1))
+                }
+            });
+        }
+        let main_i = main_idx.unwrap_or(0);
+
+        for (i, track) in self.tracks.iter_mut().enumerate() {
+            if track.zone.is_some() {
+                continue;
+            }
+            if i == main_i {
+                track.zone = Some(TrackZone::Main);
+            } else if has_audio[i] && !has_visual[i] {
+                track.zone = Some(TrackZone::Audio);
+            } else if has_visual[i] {
+                track.zone = Some(TrackZone::Overlay);
+            } else if i < main_i {
+                track.zone = Some(TrackZone::Audio);
+            } else {
+                track.zone = Some(TrackZone::Overlay);
+            }
+        }
+
+        // Ensure Zone C (Audio) -> Zone B (Main) -> Zone A (Overlay) bottom-to-top
+        // ordering when recovering legacy flat tracks so all zones render properly.
+        if missing_zone {
+            self.tracks.sort_by_key(|t| match t.zone {
+                Some(TrackZone::Audio) => 0_u8,
+                Some(TrackZone::Main) => 1_u8,
+                Some(TrackZone::Overlay) | None => 2_u8,
+            });
         }
     }
 

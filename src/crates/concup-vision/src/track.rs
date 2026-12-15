@@ -114,7 +114,7 @@ impl TargetTracker {
         let hfh = half_frame.height.max(1) as f32;
         let coarse_cx = (pred_x as f32) * hfw;
         let coarse_cy = (pred_y as f32) * hfh;
-        let coarse_radius = ((hfw.max(hfh) * 0.14).round() as isize).clamp(10, 40);
+        let coarse_radius = ((hfw.max(hfh) * 0.22).round() as isize).clamp(16, 64);
 
         let (mut best_cx, mut best_cy, _) = search_ncc(
             &half_frame,
@@ -154,7 +154,7 @@ impl TargetTracker {
             self.tmpl_norm,
             fine_guess_x,
             fine_guess_y,
-            4,
+            6,
             1,
         );
 
@@ -345,10 +345,12 @@ fn ncc_at(
         return -1.0;
     }
 
-    let n = (pw * ph) as f32;
-    let mut sum = 0.0_f32;
-    let mut sum_sq = 0.0_f32;
-    let mut dot = 0.0_f32;
+    let n = (pw * ph) as f64;
+    let tm = f64::from(t_mean);
+    let tn = f64::from(t_norm);
+    let mut sum = 0.0_f64;
+    let mut sum_sq = 0.0_f64;
+    let mut dot = 0.0_f64;
 
     let mut ti = 0usize;
     for dy in 0..ph {
@@ -356,21 +358,22 @@ fn ncc_at(
         let x0 = (cx - hw) as usize;
         let slice = &frame.data[row + x0..row + x0 + pw];
         for &px in slice {
-            let tv = tmpl[ti] - t_mean;
-            sum += px;
-            sum_sq += px * px;
-            dot += px * tv;
+            let p = f64::from(px);
+            let tv = f64::from(tmpl[ti]) - tm;
+            sum += p;
+            sum_sq += p * p;
+            dot += p * tv;
             ti += 1;
         }
     }
 
     let mean = sum / n;
     let var = (sum_sq - sum * mean).max(0.0);
-    let denom = t_norm * var.sqrt();
+    let denom = tn * var.sqrt();
     if denom < 1e-4 {
         0.0
     } else {
-        // sum(px * (t - t_mean)) == sum((px - mean) * (t - t_mean)) because sum(t - t_mean) == 0.
-        (dot / denom).clamp(-1.0, 1.0)
+        // sum(p * (t - t_mean)) == sum((p - mean) * (t - t_mean)) because sum(t - t_mean) == 0.
+        ((dot / denom) as f32).clamp(-1.0, 1.0)
     }
 }

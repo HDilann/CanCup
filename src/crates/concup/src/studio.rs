@@ -1309,6 +1309,9 @@ pub struct Studio {
     pub track_pointer_on: bool,
     /// Active motion tracking job: `(clip_id, progress 0..=1)`.
     pub track_job: Option<(String, f32)>,
+    /// Lightweight in-flight drag/resize draft `(clip_id, vx, vy, vw, vh)` so
+    /// dragging the target reticle does not run `apply()` or re-render GPU frames.
+    pub track_draft: Option<(String, f64, f64, f64, f64)>,
     /// Media whose stabilization was turned on anew, so an analysis the
     /// app died in last time is tried again rather than skipped.
     stabilize_retry: HashSet<String>,
@@ -3239,6 +3242,7 @@ impl Studio {
             stabilize_jobs: HashMap::new(),
             track_pointer_on: false,
             track_job: None,
+            track_draft: None,
             voice_jobs: HashMap::new(),
             voice_cancel: None,
             voice_failed: HashSet::new(),

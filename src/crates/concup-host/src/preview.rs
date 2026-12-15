@@ -30,7 +30,7 @@ const NEXT_CUT: f64 = 1.0;
 
 /// A frame request: the instant and the size, with the clips coming from
 /// the session that owns them.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FrameSpec {
     /// The timeline instant to composite, in seconds.
     pub time: f64,

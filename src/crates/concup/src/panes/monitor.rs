@@ -143,6 +143,9 @@ pub struct MonitorPane {
     main_revision: u64,
     /// Preview revision when the in-flight `Refine` frame was requested.
     refine_revision: u64,
+    /// Last `(preview_revision, spec)` successfully presented on screen, so
+    /// idle `Request`s with identical state never re-upload GPU textures.
+    last_rendered: Option<(u64, FrameSpec)>,
     /// Asks for the exact frame once a scrub has rested; see [`SCRUB_REST`].
     rest: slint::Timer,
 }
@@ -227,7 +230,7 @@ impl MonitorPane {
                 }
                 let stale = self.main_revision != studio.preview_revision;
                 if !stale {
-                    self.show(result, spec, studio);
+                    self.show(result, spec, self.main_revision, studio);
                 }
                 if self.wanted || stale {
                     self.request(studio, Lane::Main);
@@ -249,15 +252,28 @@ impl MonitorPane {
             MonitorMsg::QualityChanged(index) => {
                 let id = studio.project().active_timeline_id.clone();
                 self.quality.insert(id, (index.max(0) as usize).min(2));
+                self.last_rendered = None;
                 self.request(studio, Lane::Main);
             }
-            MonitorMsg::Opened => self.failed = false,
-            MonitorMsg::Closed => self.image = slint::Image::default(),
+            MonitorMsg::Opened => {
+                self.failed = false;
+                self.last_rendered = None;
+            }
+            MonitorMsg::Closed => {
+                self.image = slint::Image::default();
+                self.last_rendered = None;
+            }
         }
     }
 
     /// Puts a worker's frame on the monitor, or says once why it could not.
-    fn show(&mut self, result: Result<Picture, String>, spec: FrameSpec, studio: &mut Studio) {
+    fn show(
+        &mut self,
+        result: Result<Picture, String>,
+        spec: FrameSpec,
+        revision: u64,
+        studio: &mut Studio,
+    ) {
         let exact = result.as_ref().map_or(true, Picture::exact);
         let picture = match result {
             // Drawn here and not on the worker: this is the event loop,
@@ -288,6 +304,9 @@ impl MonitorPane {
             Ok(image) => {
                 self.image = image;
                 self.inexact = !exact;
+                if exact {
+                    self.last_rendered = Some((revision, spec));
+                }
             }
             Err(error) => {
                 log::warn!(
@@ -387,6 +406,9 @@ impl MonitorPane {
             canvas: studio.project().active().video.canvas,
             nearest,
         };
+        if !refine && !self.inexact && self.last_rendered.as_ref() == Some(&(studio.preview_revision, spec)) {
+            return;
+        }
         if !studio.playing {
             self.cadence.report(studio.project().active().video.rate());
         }

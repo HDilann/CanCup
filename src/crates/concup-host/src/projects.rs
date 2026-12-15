@@ -437,7 +437,16 @@ fn write_manifest(root: &Path, encoded: &[u8]) -> Result<(), String> {
     let manifest = manifest_path(root);
     let mut temporary = Temporary::open(root)?;
     temporary.write(encoded)?;
-    temporary.commit(&manifest)
+    temporary.commit(&manifest)?;
+
+    // Keep an automatic `.concup.bak` recovery copy alongside the manifest so
+    // ConCup projects remain recoverable if opened/overwritten by another version.
+    if let Ok(mut backup) = Temporary::open(root)
+        && let Err(error) = backup.write(encoded).and_then(|()| backup.commit(&root.join(".concup.bak")))
+    {
+        log::warn!("project: could not update .concup.bak recovery backup: {error}");
+    }
+    Ok(())
 }
 
 /// True when a document carries no edit state at all - the settings-only
