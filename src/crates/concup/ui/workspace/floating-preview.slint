@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Jareer Abdullah
+
+import { I18n } from "../i18n.slint";
+import { Theme } from "../theme/theme.slint";
+import { Glyph, Icon } from "../icons.slint";
+import { Editor } from "../editor.slint";
+import { PreviewPane } from "preview-pane.slint";
+import { SourcePreview } from "media-pane.slint";
+
+component FloatingCircleButton inherits Rectangle {
+    in property <color> base-color;
+    callback clicked();
+
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background: root.base-color;
+    opacity: touch.has-hover ? 0.8 : 1.0;
+
+    animate opacity { duration: 90ms; }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component FloatingPreviewWindow inherits Window {
+    title: "ConCup Preview";
+    icon: @image-url("../assets/concup-logo.png");
+    no-frame: true;
+    background: #000000;
+    default-font-family: Theme.font;
+    default-font-size: Theme.fs;
+    width: 720px;
+    height: 540px;
+    min-width: 360px;
+    min-height: 280px;
+
+    callback begin-drag();
+    callback dock-clicked();
+    callback window-minimize();
+    callback window-maximize();
+    callback window-close();
+
+    VerticalLayout {
+        // Custom frameless AMOLED titlebar with native OS drag
+        Rectangle {
+            height: 36px;
+            background: #000000;
+
+            Rectangle {
+                x: 0;
+                y: parent.height - 1px;
+                width: parent.width;
+                height: 1px;
+                background: #1F1F1F;
+            }
+
+            // Native OS window drag region (covers empty space)
+            TouchArea {
+                width: parent.width;
+                height: parent.height;
+                pointer-event(event) => {
+                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                        root.begin-drag();
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../assets/concup-logo.png");
+                        width: 18px;
+                        height: 18px;
+                        image-fit: contain;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Text {
+                        text: I18n.t("common.preview");
+                        color: #FFFFFF;
+                        font-size: Theme.fs;
+                        font-weight: Theme.weight-title;
+                        vertical-alignment: center;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Text {
+                        text: "\{Editor.output-width} × \{Editor.output-height} · \{Math.round(Editor.frame-rate)} fps";
+                        color: Theme.fg-dim;
+                        font-family: Theme.font-technical;
+                        font-size: Theme.fs-sm;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                // Dock to Editor button
+                VerticalLayout {
+                    alignment: center;
+                    dock-btn := Rectangle {
+                        width: dock-label.width + dock-icon.width + 20px;
+                        height: 22px;
+                        border-radius: Theme.r-sm;
+                        background: dock-touch.has-hover ? #4AA3EB : #5FB8FF;
+
+                        dock-icon := Icon {
+                            x: 8px;
+                            y: (parent.height - self.height) / 2;
+                            glyph: Glyph.chevron-left;
+                            size: 11px;
+                            tint: #000000;
+                        }
+
+                        dock-label := Text {
+                            x: dock-icon.x + dock-icon.width + 4px;
+                            y: (parent.height - self.height) / 2;
+                            text: "Dock to Editor";
+                            color: #000000;
+                            font-size: Theme.fs-sm;
+                            font-weight: Theme.weight-title;
+                        }
+
+                        dock-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.dock-clicked(); }
+                        }
+                    }
+                }
+
+                // macOS-style window controls (Minimize, Maximize/Fit, Close -> docks back)
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 7px;
+                        padding-left: 6px;
+
+                        FloatingCircleButton {
+                            base-color: #28C840;
+                            clicked => { root.window-minimize(); }
+                        }
+                        FloatingCircleButton {
+                            base-color: #FEBC2E;
+                            clicked => { root.window-maximize(); }
+                        }
+                        FloatingCircleButton {
+                            base-color: #FF5F57;
+                            clicked => { root.window-close(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Synchronized Live Preview Canvas + Transport
+        PreviewPane {
+            vertical-stretch: 1;
+            floating: true;
+            bare: false;
+            pane-seat: 0;
+            pane-removable: false;
+            float-toggled => { root.dock-clicked(); }
+
+            previewing: Editor.library-audition != "";
+            preview-ended => { Editor.library-audition-filter(Editor.library-audition); }
+            output-width: Editor.output-width;
+            output-height: Editor.output-height;
+            frame-rate: Editor.frame-rate;
+            ratio-index: Editor.ratio-index;
+            quality-index: Editor.quality-index;
+            playhead: SourcePreview.open ? SourcePreview.time : Editor.playhead;
+            duration: SourcePreview.open ? SourcePreview.duration : Editor.preview-duration;
+            playhead-free: Editor.playhead-free && !SourcePreview.open;
+            playing: SourcePreview.open ? SourcePreview.playing : Editor.playing;
+            source-name: SourcePreview.open ? SourcePreview.name : "";
+            has-picture: Editor.has-picture;
+            clip-name: Editor.preview-clip-name;
+            frame: Editor.preview-frame;
+            see-through: Editor.see-through && !SourcePreview.open;
+            stage-items: SourcePreview.open ? [] : Editor.stage-items;
+            stage-guides: Editor.stage-guides;
+            stroke-path: Editor.stroke-path;
+            stroke-width: Editor.stroke-width;
+            stroke-erase: Editor.stroke-erase;
+            painting: Editor.painting && Editor.selected-clip.cutout == 2;
+            picking: Editor.picking-colour && !SourcePreview.open;
+            track-target-active: Editor.track-target-active && !SourcePreview.open;
+            track-target-x: Editor.track-target-x;
+            track-target-y: Editor.track-target-y;
+            track-target-w: Editor.track-target-w;
+            track-target-h: Editor.track-target-h;
+            track-target-moved(x, y) => { Editor.track-move-target(x, y); }
+            track-target-resized(w, h) => { Editor.track-resize-target(w, h); }
+            track-target-commit => { Editor.track-commit-target(); }
+
+            play-toggled => { Editor.play-toggled(); }
+            seek(seconds) => {
+                if (SourcePreview.open) {
+                    SourcePreview.seek(seconds);
+                } else {
+                    Editor.seek(seconds);
+                }
+            }
+            step(frames) => {
+                if (SourcePreview.open) {
+                    SourcePreview.seek(SourcePreview.time + frames / Editor.frame-rate);
+                } else {
+                    Editor.step-frames(frames);
+                }
+            }
+            source-closed => { SourcePreview.closed(); }
+            ratio-changed(index) => { Editor.ratio-changed(index); }
+            quality-changed(index) => { Editor.quality-changed(index); }
+            stage-pressed(x, y, additive) => {
+                Editor.blur();
+                Editor.stage-pressed(x, y, additive);
+            }
+            stage-grip-pressed(id, grip, x, y) => {
+                Editor.blur();
+                Editor.stage-grip-pressed(id, grip, x, y);
+            }
+            stage-dragged(x, y, snap) => { Editor.stage-dragged(x, y, snap); }
+            stage-released => { Editor.stage-released(); }
+            save-frame => { Editor.save-frame(); }
+        }
+    }
+}

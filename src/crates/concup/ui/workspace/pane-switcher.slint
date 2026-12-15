@@ -357,6 +357,9 @@ export component PaneSwitcher inherits Rectangle {
     callback picked(kind: PaneKind);
     /// The bottom row of the list was used: close this panel.
     callback removed();
+    /// Whether the Preview pane is currently popped out into a floating window.
+    in property <bool> preview-floating: false;
+    callback float-toggled();
 
     /// `pane:<seat>:<name>:<slug>` — the seat for the drop, the name for the
     /// chip under the cursor, and the slug for the mark on it.
@@ -364,9 +367,9 @@ export component PaneSwitcher inherits Rectangle {
         "pane:\{root.seat}:\{Panes.label(root.kind)}:\{Panes.id(root.kind)}";
 
     property <length> menu-w: 184px;
-    /// Five view rows, then guidelines, actions, safe zone, rules and remove panel.
+    /// Five view rows, then guidelines, actions, safe zone, floating toggle, rules and remove panel.
     property <length> list-h: root.kind == PaneKind.preview
-        ? (10 * 26px + 3 * 9px + 26px + 8px)
+        ? (11 * 26px + 3 * 9px + 26px + 8px)
         : (5 * 26px + 9px + 26px + 8px);
     /// The whole list when the window has room for it under the button, and
     /// the room otherwise, with the rest reached by scrolling. Never under
@@ -527,6 +530,15 @@ export component PaneSwitcher inherits Rectangle {
                         label: "Safe Zone (TikTok / Reels)";
                         active: PreviewSettings.safe-zone;
                         toggled => { PreviewSettings.safe-zone = !PreviewSettings.safe-zone; }
+                    }
+
+                    if root.kind == PaneKind.preview: GuideToggleRow {
+                        label: "Floating Preview Window";
+                        active: root.preview-floating;
+                        toggled => {
+                            menu.close();
+                            root.float-toggled();
+                        }
                     }
 
                     if root.kind == PaneKind.preview: SwitchDivider { }

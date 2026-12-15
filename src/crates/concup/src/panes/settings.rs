@@ -309,12 +309,6 @@ impl SettingsPane {
             }
             SettingsMsg::PageChanged(index) => {
                 self.tab = index;
-                // The Version page looks for the releases the first time it
-                // is opened in a run, so it has something to say and to list
-                // without a press; the button looks again.
-                if index == VERSION_PAGE && !self.checked {
-                    self.check_updates();
-                }
             }
             SettingsMsg::ShortcutCapture(id) => self.capturing = Some(id),
             SettingsMsg::ShortcutReset(id) => {
@@ -667,70 +661,14 @@ impl SettingsPane {
     }
 
     /// Asks GitHub for the releases on a worker; the answer comes back as
-    /// [`SettingsMsg::UpdatesFetched`].
+    /// Update checking is disabled in standalone ConCup builds.
     fn check_updates(&mut self) {
-        if self.checking {
-            return;
-        }
-        self.checking = true;
-        self.update_status = t("settings.checkingForUpdates");
-        spawn_long(updates::fetch_releases, |studio, _, _, result| {
-            studio.handle(Msg::Settings(SettingsMsg::UpdatesFetched(result)));
-        });
+        self.checking = false;
+        self.checked = true;
     }
 
-    /// Fetches the chosen release's package for this machine on a worker,
-    /// checks it against the release's digest, and puts it in place. The
-    /// download reports as [`SettingsMsg::InstallProgress`] and the whole
-    /// ends as [`SettingsMsg::InstallFinished`].
-    fn install_version(&mut self, studio: &mut Studio) {
-        if self.install.is_some() {
-            return;
-        }
-        let Some(release) = self.releases.get(self.version_choice).cloned() else {
-            return;
-        };
-        let kind = match updates::installed_as() {
-            Ok(kind) => kind,
-            Err(why) => {
-                studio.notify(&fixed_note(why), true);
-                return;
-            }
-        };
-        let cancel = Arc::new(AtomicBool::new(false));
-        self.install_cancel = Arc::clone(&cancel);
-        self.install = Some((0.0, 0.0));
-        let folder = updates::folder(&studio.host.dirs);
-        let version = release.version;
-        log::info!(
-            "update: switching to {version} · its {} package",
-            kind.key()
-        );
-        spawn_long(
-            move || {
-                let result = updates::fetch_package(&release, kind)
-                    .map_err(Halt::Failed)
-                    .and_then(|package| {
-                        let mut report = |received: u64, total: u64| {
-                            let msg = SettingsMsg::InstallProgress {
-                                fetched: received as f32 / 1_000_000.0,
-                                total: total as f32 / 1_000_000.0,
-                            };
-                            on_ui(move |studio, _, _| studio.handle(Msg::Settings(msg)));
-                        };
-                        updates::download_package(&package, &folder, &cancel, &mut report)
-                    })
-                    .and_then(|path| updates::install(&path, kind).map_err(Halt::Failed));
-                (version, result)
-            },
-            |studio, _, _, (version, result)| {
-                studio.handle(Msg::Settings(SettingsMsg::InstallFinished {
-                    version,
-                    result,
-                }));
-            },
-        );
-    }
+    /// Upstream release switching is disabled in standalone ConCup builds.
+    fn install_version(&mut self, _studio: &mut Studio) {}
 
     /// The Version page's list: each release's number.
     pub fn version_rows(&self) -> Vec<SharedString> {

@@ -1486,7 +1486,7 @@ component CurvePresetCard inherits VerticalLayout {
         border-radius: 8px;
         background: #0A0A0A;
         border-width: root.active ? 1.5px : 1px;
-        border-color: root.active ? #FFD60A : (touch.has-hover && root.enabled ? #3A3A3A : #1F1F1F);
+        border-color: root.active ? #5FB8FF : (touch.has-hover && root.enabled ? #3A3A3A : #1F1F1F);
         opacity: root.enabled || root.is-custom-button ? 1.0 : 0.45;
         clip: true;
 
@@ -1509,7 +1509,7 @@ component CurvePresetCard inherits VerticalLayout {
             y: (parent.height - self.height) / 2;
             glyph: Glyph.sliders;
             size: 20px;
-            tint: #FFD60A;
+            tint: #5FB8FF;
         }
 
         if !root.is-custom-button: Path {
@@ -1517,7 +1517,7 @@ component CurvePresetCard inherits VerticalLayout {
             height: card.height;
             viewbox-width: card.width / 1px;
             viewbox-height: card.height / 1px;
-            stroke: #FFD60A;
+            stroke: #5FB8FF;
             stroke-width: 1.75px;
             stroke-line-cap: round;
 
@@ -1538,7 +1538,7 @@ component CurvePresetCard inherits VerticalLayout {
             width: 5px;
             height: 5px;
             border-radius: 2.5px;
-            background: #FFD60A;
+            background: #5FB8FF;
         }
 
         if !root.is-custom-button: Rectangle {
@@ -1547,7 +1547,7 @@ component CurvePresetCard inherits VerticalLayout {
             width: 5px;
             height: 5px;
             border-radius: 2.5px;
-            background: #FFD60A;
+            background: #5FB8FF;
         }
 
         touch := TouchArea {
@@ -1581,7 +1581,7 @@ component CurvePresetCard inherits VerticalLayout {
 
     Text {
         text: root.label;
-        color: root.active ? #FFD60A : Theme.fg-dim;
+        color: root.active ? #5FB8FF : Theme.fg-dim;
         font-size: 10px;
         horizontal-alignment: center;
         overflow: elide;
@@ -1625,7 +1625,7 @@ export component InlineKeyRow inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     text: root.label;
-                    color: root.selected ? #FFD60A : Theme.fg;
+                    color: root.selected ? #5FB8FF : Theme.fg;
                     font-size: Theme.fs-sm;
                     vertical-alignment: center;
                     overflow: elide;
@@ -1714,7 +1714,7 @@ export component InlineKeyRow inherits Rectangle {
                         viewbox-width: 10;
                         viewbox-height: 10;
                         commands: "M 5 0.75 L 9.25 5 L 5 9.25 L 0.75 5 Z";
-                        fill: key-dot.is-selected ? #FFD60A : (key.here ? Theme.accent : Theme.field);
+                        fill: key-dot.is-selected ? #5FB8FF : (key.here ? Theme.accent : Theme.field);
                         stroke: key-dot.is-selected ? #FFFFFF : Theme.accent;
                         stroke-width: key-dot.is-selected ? 2px : 1.5px;
                     }
@@ -1950,7 +1950,7 @@ export component InlineKeyframesSection inherits VerticalLayout {
                             text: root.has-ease-target()
                                 ? "Segment active"
                                 : "Add 2+ keyframes on selected track to apply curve";
-                            color: root.has-ease-target() ? #FFD60A : Theme.fg-dim;
+                            color: root.has-ease-target() ? #5FB8FF : Theme.fg-dim;
                             font-size: Theme.fs-xs;
                             vertical-alignment: center;
                             horizontal-stretch: 1;
@@ -2116,7 +2116,7 @@ export component InlineKeyframesSection inherits VerticalLayout {
                             overshoot: 0.6;
                             bg: #0A0A0A;
                             frame-border: #1F1F1F;
-                            accent: #FFD60A;
+                            accent: #5FB8FF;
                             enabled: root.has-ease-target();
                             x1 <=> root.curve-x1;
                             y1 <=> root.curve-y1;
@@ -2208,7 +2208,7 @@ export component InlineKeyframesSection inherits VerticalLayout {
                                 width: 96px;
                                 height: 28px;
                                 border-radius: Theme.r-sm;
-                                background: save-touch.has-hover ? #FFE34D : #FFD60A;
+                                background: save-touch.has-hover ? #4AA3EB : #5FB8FF;
 
                                 Text {
                                     text: "+ Save Preset";
@@ -2834,9 +2834,9 @@ export component VideoPanel inherits VerticalLayout {
             Rectangle {
                 height: 30px;
                 border-radius: Theme.r-sm;
-                background: root.track-target-active ? #FFD60A : (ptr-touch.has-hover ? #1A1A1A : #0A0A0A);
+                background: root.track-target-active ? #5FB8FF : (ptr-touch.has-hover ? #1A1A1A : #0A0A0A);
                 border-width: 1px;
-                border-color: root.track-target-active ? #FFD60A : #262626;
+                border-color: root.track-target-active ? #5FB8FF : #262626;
 
                 Text {
                     text: root.track-target-active ? "Target Pointer Active (Drag on Preview)" : "Select Target / Show Pointer";

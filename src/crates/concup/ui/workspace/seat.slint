@@ -179,6 +179,14 @@ export component Seat inherits Rectangle {
             pane-seat: root.index;
             pane-removable: Editor.seats.length > 1;
             pane-removed => { root.removed(); }
+            floating: Editor.preview-floating;
+            float-toggled => {
+                if (Editor.preview-floating) {
+                    Editor.dock-preview();
+                } else {
+                    Editor.float-preview();
+                }
+            }
 
             previewing: Editor.library-audition != "";
             preview-ended => { Editor.library-audition-filter(Editor.library-audition); }

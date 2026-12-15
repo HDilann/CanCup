@@ -58,6 +58,8 @@ import { VoiceoverData, VoiceoverPanel } from "dialogs/voiceover.slint";
 import { DockDivider, DockSide, SeatBox } from "dock.slint";
 import { Editor } from "editor.slint";
 import { PaneKind, Panes } from "workspace/pane-switcher.slint";
+import { FloatingPreviewWindow } from "workspace/floating-preview.slint";
+export { FloatingPreviewWindow }
 import {
     ChipOption,
     NewProjectDialog,
@@ -418,10 +420,6 @@ export component App inherits Window {
     callback settings-server-port-edited(port: int);
     callback settings-server-token-edited(text: string);
     callback settings-server-token-generated();
-    callback settings-check-updates();
-    callback settings-version-chosen(index: int);
-    callback settings-install-version();
-    callback settings-install-cancel();
     /// The Shortcuts page: a row asked to capture the next keys, and the
     /// two ways out of a change — put one row back, or put them all back.
     callback settings-shortcut-capture(id: string);
@@ -812,8 +810,39 @@ export component App inherits Window {
             // nothing is passed to it: it is a box with four seats in it, and
             // the views inside those seats reach the state directly. See
             // editor.slint.
-            if !root.on-start && !root.phone: Workspace {
+            if !root.on-start && !root.phone: Rectangle {
                 vertical-stretch: 1;
+
+                Workspace {
+                    width: parent.width;
+                    height: parent.height;
+                }
+
+                // Subtle dock-zone overlay on the right side when dragging the
+                // Floating Preview window back over the main Editor.
+                if Editor.preview-floating && Editor.preview-dock-drop-hover: Rectangle {
+                    x: parent.width * 0.62;
+                    y: 8px;
+                    width: parent.width * 0.38 - 8px;
+                    height: parent.height - 16px;
+                    border-radius: 10px;
+                    border-width: 2px;
+                    border-color: #5FB8FF;
+                    background: #5FB8FF.with-alpha(0.14);
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 6px;
+
+                        Text {
+                            text: "Drop here to dock Preview";
+                            color: #FFFFFF;
+                            font-size: Theme.fs-lg;
+                            font-weight: Theme.weight-title;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
             }
 
             // The phone's editor reads the same global; only the shell round
@@ -1071,10 +1100,6 @@ export component App inherits Window {
         server-port-edited(port) => { root.settings-server-port-edited(port); }
         server-token-edited(text) => { root.settings-server-token-edited(text); }
         server-token-generated => { root.settings-server-token-generated(); }
-        check-updates => { root.settings-check-updates(); }
-        version-chosen(index) => { root.settings-version-chosen(index); }
-        install-version => { root.settings-install-version(); }
-        install-cancel => { root.settings-install-cancel(); }
         model-activated(id) => { root.model-activated(id); }
         model-download(id) => { root.model-download(id); }
         model-cancel(id) => { root.model-cancel(id); }

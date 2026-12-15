@@ -689,16 +689,6 @@ export component SettingsDialog inherits Sheet {
     callback server-token-edited(text: string);
     /// A fresh random token, in place of whatever is there.
     callback server-token-generated();
-    /// the Version page: look for the releases, pick one, put it in place
-    callback check-updates();
-    callback version-chosen(index: int);
-    callback install-version();
-    callback install-cancel();
-    callback model-activated(id: string);
-    callback model-download(id: string);
-    callback model-cancel(id: string);
-    callback model-remove(id: string);
-    callback model-open-link(id: string);
     callback model-choose-file(id: string);
     /// The Shortcuts page: a row asked for the next keys it should be
     /// bound to, one row put back as it ships, and all of them put back.
@@ -716,9 +706,7 @@ export component SettingsDialog inherits Sheet {
     /// that only ever reached `I18n.t` through a variable would never be
     /// offered to a translator.
     property <[string]> accent-labels: [
-        I18n.t("settings.lime"), I18n.t("settings.sky"),
-        I18n.t("settings.violet"), I18n.t("settings.rose"), I18n.t("settings.amber"),
-        I18n.t("settings.mint"),
+        I18n.t("settings.sky"),
     ];
 
     /// The window is a phone's. No Automation page then - the API on a socket
@@ -752,7 +740,6 @@ export component SettingsDialog inherits Sheet {
         {label: I18n.t("common.transcriber"), glyph: Glyph.waveform, page: 2},
         {label: I18n.t("common.speech"), glyph: Glyph.music, page: 3},
         {label: I18n.t("settings.automation"), glyph: Glyph.lock, page: 4},
-        {label: I18n.t("settings.version"), glyph: Glyph.tag, page: 6},
         {label: I18n.t("settings.about"), glyph: Glyph.sparkle, page: 5},
     ];
 
@@ -1100,27 +1087,10 @@ export component SettingsDialog inherits Sheet {
                     chose(index) => { root.scale-changed(index); }
                 }
 
+                // Dark-only AMOLED mode: Sky Blue (#5FB8FF) accent locked.
                 DialogSection {
                     ruled: false;
                     first: root.phone;
-                    title: I18n.t("settings.theme");
-
-                    SegmentedControl {
-                        options: [I18n.t("settings.dark"), I18n.t("settings.light")];
-                        current: Theme.dark ? 0 : 1;
-                        changed(index) => { root.theme-changed(index == 0); }
-                    }
-                }
-
-                // The accent: the colour every selection, activated tool and
-                // focus ring is drawn in. Read off the Theme global for the
-                // same reason the theme is, and each one is shown in the
-                // palette that is on, so the choice is made in the room it
-                // will be worn in. The chosen one's name sits at the end of
-                // the row: a dot is a colour, not a word, and the word is
-                // what the settings file remembers.
-                DialogSection {
-                    ruled: false;
                     title: I18n.t("settings.accent");
 
                     HorizontalLayout {
@@ -1130,76 +1100,19 @@ export component SettingsDialog inherits Sheet {
                         for name[index] in Theme.accent-names: AccentSwatch {
                             colour: Theme.accent-of(index);
                             label: root.accent-labels[index];
-                            chosen: Theme.accent-choice == index;
+                            chosen: true;
                             clicked => { root.accent-changed(index); }
                         }
 
-                        // The seventh dot is any colour at all. Grey with a
-                        // plus until one is picked — a grey dot is a blank,
-                        // not an offer of grey — and the picked colour once
-                        // one is. It opens the same picker a title's colour
-                        // does, seeded with the accent that is on, so the
-                        // picking starts from what the window already wears.
-                        Rectangle {
-                            width: 26px;
-                            height: 26px;
-
-                            AccentSwatch {
-                                colour: Theme.accent-is-custom ? Theme.accent-custom : Theme.fg-dim;
-                                label: I18n.t("common.custom");
-                                chosen: Theme.accent-is-custom;
-                                blank: !Theme.accent-is-custom;
-                                clicked => { picker.show(); }
-                            }
-
-                            picker := PopupWindow {
-                                x: 0;
-                                y: parent.height + 4px;
-                                width: 236px;
-                                close-policy: close-on-click-outside;
-
-                                Rectangle {
-                                    background: Theme.raised;
-                                    border-width: 1px;
-                                    border-color: Theme.line-strong;
-                                    border-radius: Theme.r;
-
-                                    ColorPicker {
-                                        value: Theme.accent-is-custom ? Theme.accent-custom : Theme.accent;
-                                        alpha: false;
-                                        changed(next) => { root.accent-custom-changed(next); }
-                                    }
-                                }
-                            }
-                        }
-
                         Text {
-                            text: Theme.accent-is-custom ? I18n.t("common.custom")
-                                : root.accent-labels[Theme.accent-choice];
+                            text: root.accent-labels[0];
                             color: Theme.fg-muted;
                             font-size: Theme.fs;
-                            vertical-alignment: center;
-                        }
-
-                        if Theme.accent-is-custom: Text {
-                            text: Fmt.hex-of(Theme.accent-custom, false);
-                            color: Theme.fg-dim;
-                            font-family: Theme.font-technical;
-                            font-size: Theme.fs-sm;
                             vertical-alignment: center;
                         }
                     }
                 }
 
-                // The playhead: the one line over the lanes that has to be
-                // found at a glance, whatever the clips under it are wearing.
-                // The same seven dots the accent has: the six on the list,
-                // each worn as the palette that is on has it - the first,
-                // Lime, is the palette's own playhead - and the seventh any
-                // colour at all, through the same picker, one colour under
-                // both palettes. Read off the Theme global for the same
-                // reason the accent is, and the hex is always shown: what the
-                // line is wearing is the whole point of the row.
                 DialogSection {
                     ruled: false;
                     title: I18n.t("settings.playhead");
@@ -1210,48 +1123,14 @@ export component SettingsDialog inherits Sheet {
                         alignment: start;
 
                         for name[index] in Theme.accent-names: AccentSwatch {
-                            colour: index == 0 ? Theme.playhead-default : Theme.accent-of(index);
+                            colour: Theme.playhead-default;
                             label: root.accent-labels[index];
-                            chosen: Theme.playhead-choice == index;
+                            chosen: true;
                             clicked => { root.playhead-chosen(index); }
                         }
 
-                        Rectangle {
-                            width: 26px;
-                            height: 26px;
-
-                            AccentSwatch {
-                                colour: Theme.playhead-is-custom ? Theme.playhead-custom : Theme.fg-dim;
-                                label: I18n.t("common.custom");
-                                chosen: Theme.playhead-is-custom;
-                                blank: !Theme.playhead-is-custom;
-                                clicked => { playhead-picker.show(); }
-                            }
-
-                            playhead-picker := PopupWindow {
-                                x: 0;
-                                y: parent.height + 4px;
-                                width: 236px;
-                                close-policy: close-on-click-outside;
-
-                                Rectangle {
-                                    background: Theme.raised;
-                                    border-width: 1px;
-                                    border-color: Theme.line-strong;
-                                    border-radius: Theme.r;
-
-                                    ColorPicker {
-                                        value: Theme.playhead;
-                                        alpha: false;
-                                        changed(next) => { root.playhead-changed(next); }
-                                    }
-                                }
-                            }
-                        }
-
                         Text {
-                            text: Theme.playhead-is-custom ? I18n.t("common.custom")
-                                : root.accent-labels[Math.max(0, Theme.playhead-choice)];
+                            text: root.accent-labels[0];
                             color: Theme.fg-muted;
                             font-size: Theme.fs;
                             vertical-alignment: center;
@@ -1540,108 +1419,6 @@ export component SettingsDialog inherits Sheet {
                 }
             }
 
-            // The Version page: which release this is, whether a newer one
-            // is out, and any release from 0.2.5 on put in this one's place.
-            // A desk's affair, like the Automation page: a phone's store does
-            // its updating.
-            if root.data.tab == 6 && !root.phone: VerticalLayout {
-                DialogSection {
-                    ruled: false;
-                    first: true;
-                    title: I18n.t("settings.version");
-
-                    VerticalLayout {
-                        spacing: 8px;
-
-                        Text {
-                            text: I18n.t1("settings.concat", "\{root.data.version}");
-                            color: Theme.fg;
-                            font-size: Theme.fs-lg;
-                            font-weight: Theme.weight-title;
-                        }
-
-                        Text {
-                            text: root.data.update-status;
-                            color: Theme.fg-muted;
-                            font-size: Theme.fs-sm;
-                            wrap: word-wrap;
-                        }
-
-                        HorizontalLayout {
-                            alignment: start;
-
-                            Button {
-                                label: root.data.checking
-                                    ? I18n.t("settings.checkingForUpdates")
-                                    : I18n.t("settings.checkForUpdates");
-                                enabled: !root.data.checking;
-                                clicked => { root.check-updates(); }
-                            }
-                        }
-                    }
-                }
-
-                DialogSection {
-
-                    ruled: false;
-                    title: I18n.t("settings.switchVersion");
-                    hint: I18n.t("settings.switchVersionNote");
-
-                    VerticalLayout {
-                        spacing: 8px;
-
-                        HorizontalLayout {
-                            spacing: 8px;
-
-                            Select {
-                                horizontal-stretch: 1;
-                                options: root.versions;
-                                details: root.version-details;
-                                current: root.data.version-choice;
-                                placeholder: I18n.t("settings.noReleasesYet");
-                                enabled: root.versions.length > 0 && !root.data.installing;
-                                changed(index) => { root.version-chosen(index); }
-                            }
-
-                            if !root.data.installing: Button {
-                                label: I18n.t("settings.install");
-                                glyph: Glyph.import;
-                                primary: true;
-                                enabled: root.data.can-install;
-                                clicked => { root.install-version(); }
-                            }
-
-                            if root.data.installing: Button {
-                                label: I18n.t("common.cancel");
-                                glyph: Glyph.close;
-                                ghost: true;
-                                clicked => { root.install-cancel(); }
-                            }
-                        }
-
-                        if root.data.install-note != "": Text {
-                            text: root.data.install-note;
-                            color: Theme.fg-muted;
-                            font-size: Theme.fs-sm;
-                            wrap: word-wrap;
-                        }
-
-                        if root.data.installing: VerticalLayout {
-                            spacing: 6px;
-
-                            Progress { value: root.data.install-progress; }
-
-                            Text {
-                                text: root.data.install-transferred;
-                                color: Theme.fg-muted;
-                                font-family: Theme.font-technical;
-                                font-size: Theme.fs-sm;
-                            }
-                        }
-                    }
-                }
-            }
-
             if root.data.tab == 5: VerticalLayout {
                 padding-top: 10px;
 
@@ -1654,7 +1431,7 @@ export component SettingsDialog inherits Sheet {
                     title: I18n.t("settings.about");
 
                     Text {
-                        text: I18n.t1("settings.concat", "\{root.data.version}");
+                        text: "ConCup " + root.data.version;
                         color: Theme.fg;
                         font-size: Theme.fs-lg;
                         font-weight: Theme.weight-title;

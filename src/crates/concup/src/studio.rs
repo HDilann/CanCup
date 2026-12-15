@@ -1138,6 +1138,10 @@ pub struct Studio {
 
     // ── the workspace ──
     pub dock: Dock,
+    /// Snapshot of `dock` before popping Preview out into a floating window.
+    pub dock_before_float: Option<Dock>,
+    /// True while Preview is popped out into a separate FloatingPreviewWindow.
+    pub preview_floating: bool,
     /// The dock not showing: the compact one while the window is wide,
     /// the wide one while it is compact. Swapped with `dock` as the
     /// window crosses `COMPACT_WIDTH`, so each keeps its shape.
@@ -3188,6 +3192,8 @@ impl Studio {
             lengths: HashMap::new(),
             project_name: t("common.untitledProject"),
             dock,
+            dock_before_float: None,
+            preview_floating: false,
             dock_aside,
             compact: false,
             workspace: (0.0, 0.0),

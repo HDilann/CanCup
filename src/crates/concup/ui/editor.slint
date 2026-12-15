@@ -607,5 +607,9 @@ export global Editor {
     in-out property <string> keys-delete-left;
     in-out property <string> keys-delete-right;
     in-out property <string> keys-pan;
+    in-out property <bool> preview-floating: false;
+    in-out property <bool> preview-dock-drop-hover: false;
+    callback float-preview();
+    callback dock-preview();
     in-out property <string> keys-preview-axis;
 }

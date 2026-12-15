@@ -808,6 +808,26 @@ pub fn toggle_maximize(window: &slint::Window) {
     let _ = window;
 }
 
+/// Returns `(x, y, width, height)` in physical screen pixels for `window`.
+pub fn window_outer_rect(window: &slint::Window) -> Option<(i32, i32, u32, u32)> {
+    #[cfg(not(target_os = "android"))]
+    {
+        use slint::winit_030::WinitWindowAccessor;
+        window
+            .with_winit_window(|w| {
+                w.outer_position()
+                    .ok()
+                    .map(|p| (p.x, p.y, w.outer_size().width, w.outer_size().height))
+            })
+            .flatten()
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _ = window;
+        None
+    }
+}
+
 /// Asks for a folder, starting at `start` when there is one.
 pub fn pick_folder(title: &str, start: &str) -> Option<PathBuf> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]

@@ -439,59 +439,14 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }
     studio.reload_packages(false);
     studio.watch_packages();
-    let dark = studio.prefs.dark.unwrap_or(true);
-    app.global::<Theme>().set_dark(dark);
+    app.global::<Theme>().set_dark(true);
     motion_tiles::install(&app);
     // Windows puts a dialog's OK before its Cancel; macOS and Linux after.
     app.global::<Theme>().set_ok_first(cfg!(windows));
-    // The accent is remembered by name and the names live on the Theme
-    // global, so the index is looked up there rather than kept in Rust too.
-    // A remembered hex is a colour picked by hand, which is the slot past
-    // the names.
     {
         let theme = app.global::<Theme>();
-        let names = theme.get_accent_names();
-        let count = slint::Model::row_count(&names);
-        match studio.prefs.custom_accent().and_then(format::parse_colour) {
-            Some(colour) => {
-                theme.set_accent_custom(colour);
-                theme.set_accent_choice(count as i32);
-            }
-            None => {
-                let index = studio
-                    .prefs
-                    .accent_index(slint::Model::iter(&names).map(|name| name.to_string()));
-                theme.set_accent_choice(index as i32);
-            }
-        }
-    }
-    // The playhead is remembered the accent's way: an accent's name, worn
-    // as each palette has it, or a picked colour's hex. None remembered,
-    // or a name no longer on the list, is Lime, the palette's own.
-    {
-        let theme = app.global::<Theme>();
-        let names = theme.get_accent_names();
-        let count = slint::Model::row_count(&names);
-        let remembered = studio.prefs.playhead.as_deref().map(str::trim);
-        match remembered
-            .filter(|text| text.starts_with('#'))
-            .and_then(format::parse_colour)
-        {
-            Some(colour) => {
-                theme.set_playhead_custom(colour);
-                theme.set_playhead_choice(count as i32);
-            }
-            None => {
-                let index = remembered
-                    .and_then(|wanted| {
-                        slint::Model::iter(&names).position(|name| {
-                            prefs::Preferences::accent_id(&name) == wanted.to_lowercase()
-                        })
-                    })
-                    .unwrap_or(0);
-                theme.set_playhead_choice(index as i32);
-            }
-        }
+        theme.set_accent_choice(0);
+        theme.set_playhead_choice(0);
     }
     // The interface scale: the row on Settings > Appearance reads the index
     // off the Theme global, and the window was already made at the scale the
@@ -978,6 +933,12 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         };
         state.dock.remove_leaf(&path);
     }));
+    editor.on_float_preview(move || {
+        float_preview_window();
+    });
+    editor.on_dock_preview(move || {
+        dock_preview_window();
+    });
     editor.on_divider_pressed(on_dock!(|state, index: i32| {
         let index = index.max(0) as usize;
         state.divider_press = match (state.split_ratio(index), state.split_extent(index)) {
@@ -2224,92 +2185,55 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     // The theme is one bool on the Theme global, and every colour in the
     // tree is a binding away from it; it is also remembered.
     app.on_settings_theme_changed({
-        move |dark| {
-            log::info!("settings: Theme {}", if dark { "Dark" } else { "Light" });
+        move |_dark| {
             Shell::with(|shell, app| {
-                app.global::<Theme>().set_dark(dark);
+                app.global::<Theme>().set_dark(true);
                 let mut studio = shell.studio.borrow_mut();
-                studio.prefs.dark = Some(dark);
+                studio.prefs.dark = Some(true);
                 studio.prefs.save(&studio.host.dirs);
             });
         }
     });
-    // The accent is the same shape of thing: one int on the Theme global,
-    // remembered under the name the global lists it by.
     app.on_settings_accent_changed({
-        move |index| {
+        move |_index| {
             Shell::with(|shell, app| {
                 let theme = app.global::<Theme>();
-                let names = theme.get_accent_names();
-                let Some(name) = usize::try_from(index)
-                    .ok()
-                    .and_then(|row| slint::Model::row_data(&names, row))
-                else {
-                    return;
-                };
-                log::info!("settings: Accent {name}");
-                theme.set_accent_choice(index);
+                theme.set_accent_choice(0);
                 let mut studio = shell.studio.borrow_mut();
-                studio.prefs.accent = Some(prefs::Preferences::accent_id(&name));
+                studio.prefs.accent = Some("sky".to_owned());
                 studio.prefs.save(&studio.host.dirs);
             });
         }
     });
-    // A picked colour is remembered as its hex, which is what tells it from
-    // a name when the file is read back. Every drag on the picker's square
-    // lands here, so the file is written often for a moment; it is small.
     app.on_settings_accent_custom_changed({
-        move |colour| {
+        move |_colour| {
             Shell::with(|shell, app| {
                 let theme = app.global::<Theme>();
-                let count = slint::Model::row_count(&theme.get_accent_names());
-                // Every drag on the picker lands here: detail, not story.
-                log::debug!("settings: Accent {}", format::hex_of(colour));
-                theme.set_accent_custom(colour);
-                theme.set_accent_choice(count as i32);
+                theme.set_accent_choice(0);
                 let mut studio = shell.studio.borrow_mut();
-                studio.prefs.accent = Some(format::hex_of(colour));
+                studio.prefs.accent = Some("sky".to_owned());
                 studio.prefs.save(&studio.host.dirs);
             });
         }
     });
-    // The playhead's colour is the same shape of thing as the accent: one
-    // int on the Theme global, remembered as the accent's name it points
-    // at, or as the hex of a colour picked by hand. Lime is the palette's
-    // own, and the file then names none.
     app.on_settings_playhead_chosen({
-        move |index| {
+        move |_index| {
             Shell::with(|shell, app| {
                 let theme = app.global::<Theme>();
-                let names = theme.get_accent_names();
-                let Some(name) = usize::try_from(index)
-                    .ok()
-                    .and_then(|row| slint::Model::row_data(&names, row))
-                else {
-                    return;
-                };
-                if index > 0 {
-                    log::info!("settings: Playhead colour {name}");
-                } else {
-                    log::info!("settings: Playhead colour the theme's own");
-                }
-                theme.set_playhead_choice(index);
+                theme.set_playhead_choice(0);
                 let mut studio = shell.studio.borrow_mut();
-                studio.prefs.playhead = (index > 0).then(|| prefs::Preferences::accent_id(&name));
+                studio.prefs.playhead = Some("sky".to_owned());
                 studio.prefs.save(&studio.host.dirs);
             });
         }
     });
     app.on_settings_playhead_changed({
-        move |colour| {
+        move |_colour| {
             Shell::with(|shell, app| {
                 let theme = app.global::<Theme>();
-                let count = slint::Model::row_count(&theme.get_accent_names());
-                log::debug!("settings: Playhead colour {}", format::hex_of(colour));
-                theme.set_playhead_custom(colour);
-                theme.set_playhead_choice(count as i32);
+                theme.set_playhead_choice(0);
                 let mut studio = shell.studio.borrow_mut();
-                studio.prefs.playhead = Some(format::hex_of(colour));
+                studio.prefs.playhead = Some("sky".to_owned());
                 studio.prefs.save(&studio.host.dirs);
             });
         }
@@ -2452,18 +2376,6 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
     app.on_settings_server_token_generated(on_window!(|state| {
         state.handle(Msg::Settings(SettingsMsg::ServerTokenGenerated));
-    }));
-    app.on_settings_check_updates(on_window!(|state| {
-        state.handle(Msg::Settings(SettingsMsg::CheckUpdates));
-    }));
-    app.on_settings_version_chosen(on_window!(|state, index: i32| {
-        state.handle(Msg::Settings(SettingsMsg::VersionChosen(index)));
-    }));
-    app.on_settings_install_version(on_window!(|state| {
-        state.handle(Msg::Settings(SettingsMsg::InstallVersion));
-    }));
-    app.on_settings_install_cancel(on_window!(|state| {
-        state.handle(Msg::Settings(SettingsMsg::InstallCancel));
     }));
     app.on_model_activated(on_window!(|state, id: SharedString| {
         state.handle(Msg::Settings(SettingsMsg::ModelActivated(id.to_string())));
@@ -3078,6 +2990,160 @@ fn typing(app: &App) -> bool {
         .borrow()
         .upgrade()
         .is_some_and(|item| item.downcast::<TextInput>().is_some())
+}
+
+thread_local! {
+    static FLOATING_PREVIEW: std::cell::RefCell<Option<FloatingPreviewWindow>> =
+        const { std::cell::RefCell::new(None) };
+    static FLOATING_DOCK_TIMER: std::cell::RefCell<Option<slint::Timer>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn is_floating_over_editor_dock_zone(floating: &slint::Window, main: &slint::Window) -> bool {
+    let (Some((fx, fy, fw, fh)), Some((ax, ay, aw, ah))) = (
+        platform::window_outer_rect(floating),
+        platform::window_outer_rect(main),
+    ) else {
+        return false;
+    };
+    let cx = fx + (fw as i32) / 2;
+    let cy = fy + (fh as i32) / 2;
+    let dock_left = ax + ((aw as f32) * 0.58) as i32;
+    cx >= dock_left && cx <= ax + aw as i32 && cy >= ay && cy <= ay + ah as i32
+}
+
+fn float_preview_window() {
+    let mut already_floating = false;
+    Shell::with(|shell, app| {
+        let mut state = shell.studio.borrow_mut();
+        if state.preview_floating {
+            already_floating = true;
+            return;
+        }
+        state.dock_before_float = Some(state.dock.clone());
+        state.dock.remove_kind(PaneKind::Preview);
+        state.preview_floating = true;
+        let editor = app.global::<Editor>();
+        editor.set_preview_floating(true);
+        editor.set_preview_dock_drop_hover(false);
+        state.publish_dock(&app, &shell.models);
+    });
+    if already_floating {
+        FLOATING_PREVIEW.with(|slot| {
+            if let Some(win) = slot.borrow().as_ref() {
+                let _ = win.show();
+            }
+        });
+        return;
+    }
+
+    let Ok(win) = FloatingPreviewWindow::new() else {
+        dock_preview_window();
+        return;
+    };
+    win.on_begin_drag({
+        let weak = win.as_weak();
+        move || {
+            let Some(win) = weak.upgrade() else {
+                return;
+            };
+            platform::begin_drag(win.window());
+            let mut should_dock = false;
+            Shell::with(|_, app| {
+                should_dock = is_floating_over_editor_dock_zone(win.window(), app.window());
+            });
+            if should_dock {
+                dock_preview_window();
+            }
+        }
+    });
+    win.on_dock_clicked(|| {
+        dock_preview_window();
+    });
+    win.on_window_minimize({
+        let weak = win.as_weak();
+        move || {
+            if let Some(win) = weak.upgrade() {
+                win.window().set_minimized(true);
+            }
+        }
+    });
+    win.on_window_maximize({
+        let weak = win.as_weak();
+        move || {
+            if let Some(win) = weak.upgrade() {
+                platform::toggle_maximize(win.window());
+            }
+        }
+    });
+    win.on_window_close(|| {
+        dock_preview_window();
+    });
+    win.window().on_close_requested(|| {
+        dock_preview_window();
+        slint::CloseRequestResponse::HideWindow
+    });
+
+    let _ = win.show();
+    FLOATING_PREVIEW.with(|slot| {
+        *slot.borrow_mut() = Some(win);
+    });
+
+    let timer = slint::Timer::default();
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(80),
+        || {
+            let over = FLOATING_PREVIEW.with(|slot| {
+                let borrow = slot.borrow();
+                let Some(win) = borrow.as_ref() else {
+                    return false;
+                };
+                let mut inside = false;
+                Shell::with(|_, app| {
+                    inside = is_floating_over_editor_dock_zone(win.window(), app.window());
+                });
+                inside
+            });
+            Shell::with(|shell, app| {
+                if shell.studio.borrow().preview_floating {
+                    let editor = app.global::<Editor>();
+                    if editor.get_preview_dock_drop_hover() != over {
+                        editor.set_preview_dock_drop_hover(over);
+                    }
+                }
+            });
+        },
+    );
+    FLOATING_DOCK_TIMER.with(|slot| {
+        *slot.borrow_mut() = Some(timer);
+    });
+}
+
+fn dock_preview_window() {
+    FLOATING_DOCK_TIMER.with(|slot| {
+        *slot.borrow_mut() = None;
+    });
+    FLOATING_PREVIEW.with(|slot| {
+        if let Some(win) = slot.borrow_mut().take() {
+            let _ = win.hide();
+        }
+    });
+    Shell::with(|shell, app| {
+        let mut state = shell.studio.borrow_mut();
+        if state.preview_floating {
+            if let Some(saved) = state.dock_before_float.take() {
+                state.dock = saved;
+            } else {
+                add_pane(&mut state, PaneKind::Preview);
+            }
+            state.preview_floating = false;
+        }
+        let editor = app.global::<Editor>();
+        editor.set_preview_floating(false);
+        editor.set_preview_dock_drop_hover(false);
+        state.publish_dock(&app, &shell.models);
+    });
 }
 
 /// Adds a pane of `kind` beside the largest seat: to its right when that
