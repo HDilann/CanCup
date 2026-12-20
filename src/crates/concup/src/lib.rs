@@ -3012,6 +3012,191 @@ fn is_floating_over_editor_dock_zone(floating: &slint::Window, main: &slint::Win
     cx >= dock_left && cx <= ax + aw as i32 && cy >= ay && cy <= ay + ah as i32
 }
 
+fn copy_preview_settings(from: &PreviewSettings<'_>, to: &PreviewSettings<'_>) {
+    to.set_guidelines(from.get_guidelines());
+    to.set_lock_guidelines(from.get_lock_guidelines());
+    to.set_safe_zone(from.get_safe_zone());
+    to.set_custom_v(from.get_custom_v());
+    to.set_custom_h(from.get_custom_h());
+    to.set_has_custom_v(from.get_has_custom_v());
+    to.set_has_custom_h(from.get_has_custom_h());
+    to.set_custom_v2(from.get_custom_v2());
+    to.set_has_custom_v2(from.get_has_custom_v2());
+    to.set_custom_v3(from.get_custom_v3());
+    to.set_has_custom_v3(from.get_has_custom_v3());
+    to.set_custom_h2(from.get_custom_h2());
+    to.set_has_custom_h2(from.get_has_custom_h2());
+    to.set_custom_h3(from.get_custom_h3());
+    to.set_has_custom_h3(from.get_has_custom_h3());
+}
+
+fn copy_source_preview(app: &App, win: &FloatingPreviewWindow) {
+    let src = app.global::<SourcePreview>();
+    let dst = win.global::<SourcePreview>();
+    dst.set_open(src.get_open());
+    dst.set_name(src.get_name());
+    dst.set_row(src.get_row());
+    dst.set_card(src.get_card());
+    dst.set_time(src.get_time());
+    dst.set_duration(src.get_duration());
+    dst.set_playing(src.get_playing());
+    dst.set_progress(src.get_progress());
+}
+
+fn copy_editor_preview(app: &App, win: &FloatingPreviewWindow) {
+    let src = app.global::<Editor>();
+    let dst = win.global::<Editor>();
+    dst.set_output_width(src.get_output_width());
+    dst.set_output_height(src.get_output_height());
+    dst.set_frame_rate(src.get_frame_rate());
+    dst.set_ratio_index(src.get_ratio_index());
+    dst.set_quality_index(src.get_quality_index());
+    dst.set_playhead(src.get_playhead());
+    dst.set_preview_duration(src.get_preview_duration());
+    dst.set_playhead_free(src.get_playhead_free());
+    dst.set_playing(src.get_playing());
+    dst.set_has_picture(src.get_has_picture());
+    dst.set_preview_clip_name(src.get_preview_clip_name());
+    dst.set_preview_frame(src.get_preview_frame());
+    dst.set_see_through(src.get_see_through());
+    dst.set_stage_items(src.get_stage_items());
+    dst.set_stage_guides(src.get_stage_guides());
+    dst.set_stroke_path(src.get_stroke_path());
+    dst.set_stroke_width(src.get_stroke_width());
+    dst.set_stroke_erase(src.get_stroke_erase());
+    dst.set_painting(src.get_painting());
+    dst.set_picking_colour(src.get_picking_colour());
+    dst.set_track_target_active(src.get_track_target_active());
+    dst.set_track_target_x(src.get_track_target_x());
+    dst.set_track_target_y(src.get_track_target_y());
+    dst.set_track_target_w(src.get_track_target_w());
+    dst.set_track_target_h(src.get_track_target_h());
+    dst.set_library_audition(src.get_library_audition());
+    dst.set_selected_clip(src.get_selected_clip());
+}
+
+fn init_floating_preview_globals(win: &FloatingPreviewWindow, app: &App) {
+    // Slint root Windows own isolated global singletons; install I18n, Fmt,
+    // Theme, PreviewSettings, and forward all preview callbacks to `App`.
+    {
+        let words = win.global::<I18n>();
+        words.on_lookup(|_, key| i18n::t(&key).into());
+        words.on_lookup1(|_, key, a| i18n::tf(&key, &[&a]).into());
+        words.on_lookup2(|_, key, a, b| i18n::tf(&key, &[&a, &b]).into());
+        words.on_lookup_upper(|_, key| i18n::t(&key).to_uppercase().into());
+        words.set_lang(i18n::current().into());
+    }
+    {
+        let fmt = win.global::<Fmt>();
+        fmt.on_parse_timecode(|text| format::parse_timecode(text.as_str()));
+        fmt.on_tick_interval(format::tick_interval);
+        fmt.on_hex_of(|value, with_alpha| {
+            if with_alpha {
+                format::hex_rgba(value).into()
+            } else {
+                format::hex_of(value).into()
+            }
+        });
+        fmt.on_hex_digits(|value| format::hex_of(value)[1..].into());
+        fmt.on_color_of(|text, fallback| format::parse_colour(text.as_str()).unwrap_or(fallback));
+        fmt.on_parse_frames(|text, rate| format::parse_frames(text.as_str(), rate));
+    }
+    {
+        let dst = win.global::<Theme>();
+        let src = app.global::<Theme>();
+        dst.set_dark(true);
+        dst.set_ok_first(cfg!(windows));
+        dst.set_accent_choice(0);
+        dst.set_playhead_choice(0);
+        dst.set_ui_scale(src.get_ui_scale());
+    }
+    copy_preview_settings(&app.global::<PreviewSettings>(), &win.global::<PreviewSettings>());
+
+    let f_editor = win.global::<Editor>();
+    f_editor.on_play_toggled(|| Shell::with(|_, app| app.global::<Editor>().invoke_play_toggled()));
+    f_editor.on_seek(|seconds| Shell::with(|_, app| app.global::<Editor>().invoke_seek(seconds)));
+    f_editor.on_step_frames(|frames| {
+        Shell::with(|_, app| app.global::<Editor>().invoke_step_frames(frames));
+    });
+    f_editor.on_ratio_changed(|index| {
+        Shell::with(|_, app| app.global::<Editor>().invoke_ratio_changed(index));
+    });
+    f_editor.on_quality_changed(|index| {
+        Shell::with(|_, app| app.global::<Editor>().invoke_quality_changed(index));
+    });
+    f_editor.on_stage_pressed(|x, y, additive| {
+        Shell::with(|_, app| app.global::<Editor>().invoke_stage_pressed(x, y, additive));
+    });
+    f_editor.on_stage_grip_pressed(|id, grip, x, y| {
+        Shell::with(|_, app| {
+            app.global::<Editor>()
+                .invoke_stage_grip_pressed(id, grip, x, y);
+        });
+    });
+    f_editor.on_stage_dragged(|x, y, snap| {
+        Shell::with(|_, app| app.global::<Editor>().invoke_stage_dragged(x, y, snap));
+    });
+    f_editor.on_stage_released(|| {
+        Shell::with(|_, app| app.global::<Editor>().invoke_stage_released());
+    });
+    f_editor.on_save_frame(|| Shell::with(|_, app| app.global::<Editor>().invoke_save_frame()));
+    f_editor.on_library_audition_filter(|id| {
+        Shell::with(|_, app| app.global::<Editor>().invoke_library_audition_filter(id));
+    });
+    f_editor.on_blur(|| Shell::with(|_, app| app.global::<Editor>().invoke_blur()));
+    f_editor.on_track_move_target(|x, y| {
+        Shell::with(|_, app| app.global::<Editor>().invoke_track_move_target(x, y));
+    });
+    f_editor.on_track_resize_target(|w, h| {
+        Shell::with(|_, app| app.global::<Editor>().invoke_track_resize_target(w, h));
+    });
+    f_editor.on_track_commit_target(|| {
+        Shell::with(|_, app| app.global::<Editor>().invoke_track_commit_target());
+    });
+
+    let f_source = win.global::<SourcePreview>();
+    f_source.on_closed(|| Shell::with(|_, app| app.global::<SourcePreview>().invoke_closed()));
+    f_source.on_seek(|seconds| {
+        Shell::with(|_, app| app.global::<SourcePreview>().invoke_seek(seconds));
+    });
+}
+
+/// Pushes only the rendered preview frame image to the Floating Preview window
+/// when it is open.
+pub(crate) fn sync_floating_frame(app: &App) {
+    FLOATING_PREVIEW.with(|slot| {
+        if let Some(win) = slot.borrow().as_ref() {
+            let src = app.global::<Editor>();
+            let dst = win.global::<Editor>();
+            dst.set_preview_frame(src.get_preview_frame());
+            dst.set_has_picture(src.get_has_picture());
+        }
+    });
+}
+
+/// Pushes `SourcePreview` state to the Floating Preview window when it is open.
+pub(crate) fn sync_floating_source(app: &App) {
+    FLOATING_PREVIEW.with(|slot| {
+        if let Some(win) = slot.borrow().as_ref() {
+            copy_source_preview(app, win);
+        }
+    });
+}
+
+/// Pushes full Preview metadata, i18n locale, theme scale, source preview,
+/// and rendered frame image to the Floating Preview window when it is open.
+pub(crate) fn sync_floating_preview(app: &App) {
+    FLOATING_PREVIEW.with(|slot| {
+        if let Some(win) = slot.borrow().as_ref() {
+            win.global::<I18n>().set_lang(i18n::current().into());
+            win.global::<Theme>()
+                .set_ui_scale(app.global::<Theme>().get_ui_scale());
+            copy_editor_preview(app, win);
+            copy_source_preview(app, win);
+        }
+    });
+}
+
 fn float_preview_window() {
     let mut already_floating = false;
     Shell::with(|shell, app| {
@@ -3029,6 +3214,7 @@ fn float_preview_window() {
         state.publish_dock(&app, &shell.models);
     });
     if already_floating {
+        Shell::with(|_, app| sync_floating_preview(&app));
         FLOATING_PREVIEW.with(|slot| {
             if let Some(win) = slot.borrow().as_ref() {
                 let _ = win.show();
@@ -3041,6 +3227,11 @@ fn float_preview_window() {
         dock_preview_window();
         return;
     };
+    Shell::with(|_, app| {
+        init_floating_preview_globals(&win, &app);
+        copy_editor_preview(&app, &win);
+        copy_source_preview(&app, &win);
+    });
     win.on_begin_drag({
         let weak = win.as_weak();
         move || {
@@ -3088,6 +3279,11 @@ fn float_preview_window() {
     FLOATING_PREVIEW.with(|slot| {
         *slot.borrow_mut() = Some(win);
     });
+    // Ensure initial cached frame & state are synced right after showing.
+    Shell::with(|shell, app| {
+        sync_floating_preview(&app);
+        shell.studio.borrow_mut().request_preview();
+    });
 
     let timer = slint::Timer::default();
     timer.start(
@@ -3124,11 +3320,13 @@ fn dock_preview_window() {
     FLOATING_DOCK_TIMER.with(|slot| {
         *slot.borrow_mut() = None;
     });
-    FLOATING_PREVIEW.with(|slot| {
-        if let Some(win) = slot.borrow_mut().take() {
-            let _ = win.hide();
-        }
-    });
+    let floated = FLOATING_PREVIEW.with(|slot| slot.borrow_mut().take());
+    if let Some(win) = floated {
+        Shell::with(|_, app| {
+            copy_preview_settings(&win.global::<PreviewSettings>(), &app.global::<PreviewSettings>());
+        });
+        let _ = win.hide();
+    }
     Shell::with(|shell, app| {
         let mut state = shell.studio.borrow_mut();
         if state.preview_floating {

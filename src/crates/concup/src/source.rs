@@ -302,5 +302,6 @@ impl Studio {
                 preview.set_playing(false);
             }
         }
+        crate::sync_floating_source(app);
     }
 }

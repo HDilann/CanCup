@@ -199,6 +199,7 @@ impl Studio {
     pub fn publish_frame(&self, app: &App) {
         app.global::<Editor>()
             .set_preview_frame(self.monitor.image.clone());
+        crate::sync_floating_frame(app);
     }
 
     /// Lightweight UI sync for playback ticks: updates playhead, scroll,
@@ -262,6 +263,7 @@ impl Studio {
                 sync(&models.key_rows, rows);
             }
         }
+        crate::sync_floating_preview(app);
     }
 
     /// The timeline and the readouts that follow it: what runs on every
@@ -753,5 +755,6 @@ impl Studio {
         }
         sync(&models.visual_wheels, wheel_groups);
         sync(&models.visual_curves, curve_groups);
+        crate::sync_floating_preview(app);
     }
 }
