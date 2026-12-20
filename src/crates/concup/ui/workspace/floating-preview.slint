@@ -12,17 +12,38 @@ component FloatingCircleButton inherits Rectangle {
     in property <color> base-color;
     callback clicked();
 
-    width: 12px;
-    height: 12px;
-    border-radius: 6px;
-    background: root.base-color;
-    opacity: touch.has-hover ? 0.8 : 1.0;
+    // Generous 24×24px interactive hitbox around the 12×12px visual dot so
+    // clicking window controls in narrow split-screen never misses.
+    width: 24px;
+    height: 24px;
+    background: Colors.transparent;
 
-    animate opacity { duration: 90ms; }
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: root.base-color;
+        opacity: touch.has-hover ? 0.8 : 1.0;
+
+        animate opacity { duration: 90ms; }
+    }
 
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+}
+
+component ResizeStrip inherits TouchArea {
+    in property <int> direction;
+    callback begin-resize(direction: int);
+
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+            root.begin-resize(root.direction);
+        }
     }
 }
 
@@ -35,19 +56,31 @@ export component FloatingPreviewWindow inherits Window {
     default-font-size: Theme.fs;
     preferred-width: 720px;
     preferred-height: 540px;
-    min-width: 360px;
+    min-width: 400px;
     min-height: 280px;
 
     callback begin-drag();
+    callback begin-resize(direction: int);
     callback dock-clicked();
     callback window-minimize();
     callback window-maximize();
     callback window-close();
 
+    // Outer perimeter thickness reserved for native 8-direction resize strips.
+    property <length> edge: 5px;
+    property <length> corner: 9px;
+
     VerticalLayout {
+        // Keep safe padding away from outer resize strips so header and
+        // bottom transport hitboxes never collide with resize edges/corners.
+        padding-top: root.edge;
+        padding-left: root.edge;
+        padding-right: root.edge;
+        padding-bottom: root.edge;
+
         // Custom frameless AMOLED titlebar with native OS drag
         Rectangle {
-            height: 36px;
+            height: 40px;
             background: #000000;
 
             Rectangle {
@@ -58,62 +91,74 @@ export component FloatingPreviewWindow inherits Window {
                 background: #1F1F1F;
             }
 
-            // Native OS window drag region (covers empty space)
-            TouchArea {
-                width: parent.width;
-                height: parent.height;
-                pointer-event(event) => {
-                    if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
-                        root.begin-drag();
-                    }
-                }
-            }
-
             HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                spacing: 8px;
+                padding-left: 8px;
+                padding-right: 6px;
+                spacing: 6px;
 
-                VerticalLayout {
-                    alignment: center;
-                    Image {
-                        source: @image-url("../assets/concup-logo.png");
-                        width: 18px;
-                        height: 18px;
-                        image-fit: contain;
+                // Left drag region: brand icon, title, resolution metadata, and
+                // flexible spacer. Ends strictly BEFORE the right button cluster
+                // so clicks/double-clicks near buttons can never hit drag/maximize.
+                Rectangle {
+                    horizontal-stretch: 1;
+
+                    TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        pointer-event(event) => {
+                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                                root.begin-drag();
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        padding-right: 8px;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                source: @image-url("../assets/concup-logo.png");
+                                width: 18px;
+                                height: 18px;
+                                image-fit: contain;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: I18n.t("common.preview");
+                                color: #FFFFFF;
+                                font-size: Theme.fs;
+                                font-weight: Theme.weight-title;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if root.width >= 480px: VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: "\{Editor.output-width} × \{Editor.output-height} · \{Math.round(Editor.frame-rate)} fps";
+                                color: Theme.fg-dim;
+                                font-family: Theme.font-technical;
+                                font-size: Theme.fs-sm;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
                     }
                 }
 
-                VerticalLayout {
-                    alignment: center;
-                    Text {
-                        text: I18n.t("common.preview");
-                        color: #FFFFFF;
-                        font-size: Theme.fs;
-                        font-weight: Theme.weight-title;
-                        vertical-alignment: center;
-                    }
-                }
-
-                VerticalLayout {
-                    alignment: center;
-                    Text {
-                        text: "\{Editor.output-width} × \{Editor.output-height} · \{Math.round(Editor.frame-rate)} fps";
-                        color: Theme.fg-dim;
-                        font-family: Theme.font-technical;
-                        font-size: Theme.fs-sm;
-                        vertical-alignment: center;
-                    }
-                }
-
-                Rectangle { horizontal-stretch: 1; }
-
+                // Right button cluster: NO drag TouchArea behind or near these.
                 // Dock to Editor button
                 VerticalLayout {
                     alignment: center;
                     dock-btn := Rectangle {
                         width: dock-label.width + dock-icon.width + 20px;
-                        height: 22px;
+                        height: 26px;
                         border-radius: Theme.r-sm;
                         background: dock-touch.has-hover ? #4AA3EB : #5FB8FF;
 
@@ -145,8 +190,8 @@ export component FloatingPreviewWindow inherits Window {
                 VerticalLayout {
                     alignment: center;
                     HorizontalLayout {
-                        spacing: 7px;
-                        padding-left: 6px;
+                        spacing: 0px;
+                        padding-left: 4px;
 
                         FloatingCircleButton {
                             base-color: #28C840;
@@ -236,5 +281,80 @@ export component FloatingPreviewWindow inherits Window {
             stage-released => { Editor.stage-released(); }
             save-frame => { Editor.save-frame(); }
         }
+    }
+
+    // ── 8-direction native OS resize perimeter (0=N,1=S,2=W,3=E,4=NW,5=NE,6=SW,7=SE) ──
+    // Strictly outside the inner padded content area so buttons are never covered.
+    ResizeStrip {
+        x: root.corner;
+        y: 0;
+        width: Math.max(0px, root.width - 2 * root.corner);
+        height: root.edge;
+        mouse-cursor: ns-resize;
+        direction: 0;
+        begin-resize(d) => { root.begin-resize(d); }
+    }
+    ResizeStrip {
+        x: root.corner;
+        y: root.height - root.edge;
+        width: Math.max(0px, root.width - 2 * root.corner);
+        height: root.edge;
+        mouse-cursor: ns-resize;
+        direction: 1;
+        begin-resize(d) => { root.begin-resize(d); }
+    }
+    ResizeStrip {
+        x: 0;
+        y: root.corner;
+        width: root.edge;
+        height: Math.max(0px, root.height - 2 * root.corner);
+        mouse-cursor: ew-resize;
+        direction: 2;
+        begin-resize(d) => { root.begin-resize(d); }
+    }
+    ResizeStrip {
+        x: root.width - root.edge;
+        y: root.corner;
+        width: root.edge;
+        height: Math.max(0px, root.height - 2 * root.corner);
+        mouse-cursor: ew-resize;
+        direction: 3;
+        begin-resize(d) => { root.begin-resize(d); }
+    }
+    ResizeStrip {
+        x: 0;
+        y: 0;
+        width: root.corner;
+        height: root.corner;
+        mouse-cursor: nwse-resize;
+        direction: 4;
+        begin-resize(d) => { root.begin-resize(d); }
+    }
+    ResizeStrip {
+        x: root.width - root.corner;
+        y: 0;
+        width: root.corner;
+        height: root.corner;
+        mouse-cursor: nesw-resize;
+        direction: 5;
+        begin-resize(d) => { root.begin-resize(d); }
+    }
+    ResizeStrip {
+        x: 0;
+        y: root.height - root.corner;
+        width: root.corner;
+        height: root.corner;
+        mouse-cursor: nesw-resize;
+        direction: 6;
+        begin-resize(d) => { root.begin-resize(d); }
+    }
+    ResizeStrip {
+        x: root.width - root.corner;
+        y: root.height - root.corner;
+        width: root.corner;
+        height: root.corner;
+        mouse-cursor: nwse-resize;
+        direction: 7;
+        begin-resize(d) => { root.begin-resize(d); }
     }
 }

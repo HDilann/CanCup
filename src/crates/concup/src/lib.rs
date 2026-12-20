@@ -3248,6 +3248,14 @@ fn float_preview_window() {
             }
         }
     });
+    win.on_begin_resize({
+        let weak = win.as_weak();
+        move |direction| {
+            if let Some(win) = weak.upgrade() {
+                platform::begin_resize(win.window(), direction);
+            }
+        }
+    });
     win.on_dock_clicked(|| {
         dock_preview_window();
     });

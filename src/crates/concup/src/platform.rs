@@ -795,6 +795,60 @@ pub fn begin_drag(window: &slint::Window) {
     let _ = window;
 }
 
+/// Starts a native 8-direction OS window resize from a frameless window border.
+/// Direction codes: 0=N, 1=S, 2=W, 3=E, 4=NW, 5=NE, 6=SW, 7=SE.
+pub fn begin_resize(window: &slint::Window, direction: i32) {
+    #[cfg(target_os = "windows")]
+    {
+        use slint::winit_030::WinitWindowAccessor;
+        use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        use slint::winit_030::winit::window::ResizeDirection;
+
+        let dir = match direction {
+            0 => ResizeDirection::North,
+            1 => ResizeDirection::South,
+            2 => ResizeDirection::West,
+            3 => ResizeDirection::East,
+            4 => ResizeDirection::NorthWest,
+            5 => ResizeDirection::NorthEast,
+            6 => ResizeDirection::SouthWest,
+            7 => ResizeDirection::SouthEast,
+            _ => return,
+        };
+        let _ = window.with_winit_window(|winit| {
+            if let Ok(handle) = winit.window_handle()
+                && let RawWindowHandle::Win32(win32) = handle.as_raw()
+            {
+                concup_host::machine::begin_native_resize(win32.hwnd.get(), direction);
+                return;
+            }
+            let _ = winit.drag_resize_window(dir);
+        });
+    }
+    #[cfg(all(not(target_os = "android"), not(target_os = "windows")))]
+    {
+        use slint::winit_030::WinitWindowAccessor;
+        use slint::winit_030::winit::window::ResizeDirection;
+
+        let dir = match direction {
+            0 => ResizeDirection::North,
+            1 => ResizeDirection::South,
+            2 => ResizeDirection::West,
+            3 => ResizeDirection::East,
+            4 => ResizeDirection::NorthWest,
+            5 => ResizeDirection::NorthEast,
+            6 => ResizeDirection::SouthWest,
+            7 => ResizeDirection::SouthEast,
+            _ => return,
+        };
+        window.with_winit_window(|winit| {
+            let _ = winit.drag_resize_window(dir);
+        });
+    }
+    #[cfg(target_os = "android")]
+    let _ = (window, direction);
+}
+
 /// Maximises the window, or restores it: the title strip's double-click.
 pub fn toggle_maximize(window: &slint::Window) {
     #[cfg(not(target_os = "android"))]

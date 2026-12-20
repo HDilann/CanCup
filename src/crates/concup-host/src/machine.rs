@@ -348,6 +348,41 @@ pub fn begin_native_drag(hwnd: isize) {
     }
 }
 
+/// Hands a frameless 8-direction window resize directly to Windows DWM via
+/// `ReleaseCapture()` + `WM_NCLBUTTONDOWN(HT*)`.
+/// Direction codes: 0=N, 1=S, 2=W, 3=E, 4=NW, 5=NE, 6=SW, 7=SE.
+#[cfg(target_os = "windows")]
+pub fn begin_native_resize(hwnd: isize, direction: i32) {
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, WPARAM};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        HTBOTTOM, HTBOTTOMLEFT, HTBOTTOMRIGHT, HTLEFT, HTRIGHT, HTTOP, HTTOPLEFT, HTTOPRIGHT,
+        SendMessageW, WM_NCLBUTTONDOWN,
+    };
+    if hwnd == 0 {
+        return;
+    }
+    let hit = match direction {
+        0 => HTTOP,
+        1 => HTBOTTOM,
+        2 => HTLEFT,
+        3 => HTRIGHT,
+        4 => HTTOPLEFT,
+        5 => HTTOPRIGHT,
+        6 => HTBOTTOMLEFT,
+        7 => HTBOTTOMRIGHT,
+        _ => return,
+    };
+    // SAFETY: `hwnd` is a live top-level Win32 window handle obtained from
+    // Slint/winit on the UI thread; releasing capture and sending
+    // `WM_NCLBUTTONDOWN` with an `HT*` border code enters the standard DWM
+    // resize loop.
+    unsafe {
+        ReleaseCapture();
+        SendMessageW(hwnd as HWND, WM_NCLBUTTONDOWN, hit as WPARAM, 0 as LPARAM);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
