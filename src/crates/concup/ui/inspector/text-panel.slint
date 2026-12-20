@@ -59,6 +59,9 @@ export component TextPanel inherits VerticalLayout {
     callback set-default();
     in property <[string]> follow-track-options: ["None"];
     callback track-set-follow(index: int);
+    in property <int> jump-token;
+    in property <string> jump-section;
+    property <bool> inline-kf-open;
 
     /// Several titles selected together: every knob writes to all of them
     /// and the words, each title's own, are not offered.
@@ -129,8 +132,18 @@ export component TextPanel inherits VerticalLayout {
             : root.selected.font-weight >= 500 ? 1 : 0;
     }
 
-    init => { root.seed(); }
+    function jump() {
+        if (root.jump-token > 0 && root.jump-section == "Keyframes") {
+            root.inline-kf-open = true;
+        }
+    }
+
+    init => {
+        root.seed();
+        root.jump();
+    }
     changed selected => { root.seed(); }
+    changed jump-token => { root.jump(); }
 
     /// Both paddings at once, in pixels of the frame, as one edit: the
     /// echo takes the two sets and the commit lands them together.
@@ -927,5 +940,6 @@ export component TextPanel inherits VerticalLayout {
         selected: root.selected;
         show-stretch: false;
         show-corner-radius: false;
+        open <=> root.inline-kf-open;
     }
 }

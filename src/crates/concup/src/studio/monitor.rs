@@ -271,7 +271,12 @@ impl Studio {
                             studio.request_preview();
                         }
                     }
-                    shell.studio.borrow().publish_lanes(&app, &shell.models);
+                    let studio = shell.studio.borrow();
+                    if studio.playing {
+                        studio.publish_playback_tick(&app, &shell.models);
+                    } else {
+                        studio.publish_lanes(&app, &shell.models);
+                    }
                 });
             },
         );
@@ -374,7 +379,12 @@ impl Studio {
                 crate::host::Shell::with(|shell, app| {
                     shell.studio.borrow_mut().glide_step();
                     shell.studio.borrow_mut().refresh_art();
-                    shell.studio.borrow().publish_lanes(&app, &shell.models);
+                    let studio = shell.studio.borrow();
+                    if studio.playing {
+                        studio.publish_playback_tick(&app, &shell.models);
+                    } else {
+                        studio.publish_lanes(&app, &shell.models);
+                    }
                 });
             },
         );

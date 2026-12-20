@@ -1658,9 +1658,16 @@ export component InlineKeyRow inherits Rectangle {
 
             IconButton {
                 glyph: Glyph.trash;
-                enabled: Keyframes.available && root.selected && root.has-selected-key;
+                enabled: Keyframes.available && ((root.selected && root.has-selected-key) || root.state.here);
                 label: "Delete Key";
-                clicked => { root.delete-selected-key(); }
+                clicked => {
+                    if (root.selected && root.has-selected-key) {
+                        root.delete-selected-key();
+                    } else if (root.state.here) {
+                        root.select-track();
+                        Keyframes.toggle(root.field);
+                    }
+                }
             }
 
             IconButton {
@@ -1852,34 +1859,69 @@ export component InlineKeyframesSection inherits VerticalLayout {
         }
     }
 
+    function active-has-here() -> bool {
+        return Keyframes.row(root.active-key-field).here;
+    }
+
     function delete-selected-key() {
         if (root.has-selected-key) {
             KeyEditor.delete-key(root.selected-key-field, "", root.selected-key-at);
             root.has-selected-key = false;
             root.kf-menu-open = false;
+        } else if (root.active-has-here()) {
+            Keyframes.toggle(root.active-key-field);
+            root.kf-menu-open = false;
         }
     }
 
-    kf-focus := FocusScope {
-        key-pressed(event) => {
-            if (root.has-selected-key && (event.text == Key.Delete || event.text == Key.Backspace)) {
-                root.delete-selected-key();
-                return accept;
+    Rectangle {
+        kf-focus := FocusScope {
+            key-pressed(event) => {
+                if ((root.has-selected-key || root.active-has-here())
+                    && (event.text == Key.Delete || event.text == Key.Backspace)) {
+                    root.delete-selected-key();
+                    return accept;
+                }
+                return reject;
             }
-            return reject;
-        }
 
-        VerticalLayout {
-            Section {
-                inline-kf := SectionHeader {
-            title: I18n.t("common.keyframes");
-            collapsible: true;
-            open <=> root.open;
-            summary: Keyframes.available ? (KeyEditor.rows.length > 0 ? "\{KeyEditor.rows.length} tracks" : "") : "";
-        }
+            VerticalLayout {
+                Section {
+                    inline-kf := SectionHeader {
+                title: I18n.t("common.keyframes");
+                collapsible: true;
+                open <=> root.open;
+                summary: Keyframes.available ? (KeyEditor.rows.length > 0 ? "\{KeyEditor.rows.length} tracks" : "") : "";
+            }
 
-        if inline-kf.open: SectionBody {
-            for row in KeyEditor.rows: Rectangle {
+            if inline-kf.open: SectionBody {
+                HorizontalLayout {
+                    spacing: 6px;
+                    padding-bottom: 4px;
+                    alignment: end;
+
+                    Button {
+                        label: "Delete Key";
+                        glyph: Glyph.trash;
+                        ghost: true;
+                        enabled: Keyframes.available && (root.has-selected-key || root.active-has-here());
+                        clicked => { root.delete-selected-key(); }
+                    }
+
+                    Button {
+                        label: I18n.t("keyframesPane.clearAllKeys");
+                        glyph: Glyph.close;
+                        ghost: true;
+                        enabled: Keyframes.available && KeyEditor.rows.length > 0;
+                        clicked => {
+                            KeyEditor.clear-all();
+                            root.has-selected-key = false;
+                            root.kf-menu-open = false;
+                        }
+                    }
+                }
+
+                for row in KeyEditor.rows: Rectangle {
                 property <bool> is-target: row.field == ClipField.scale
                     || row.field == ClipField.offset-x
                     || row.field == ClipField.offset-y
@@ -2285,6 +2327,7 @@ export component InlineKeyframesSection inherits VerticalLayout {
                 clicked => { root.delete-selected-key(); }
             }
         }
+    }
     }
     }
 }

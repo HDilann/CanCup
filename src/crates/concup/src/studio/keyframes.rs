@@ -1163,16 +1163,26 @@ impl Studio {
         }
     }
 
-    /// Focuses the Inspector's "Video -> Basic" tab and jumps to the inline
-    /// Keyframes section instead of opening a separate bottom-right Keyframes pane.
+    /// Focuses the Inspector's "Video -> Basic" or "Text -> Basic" tab and
+    /// jumps to the inline Keyframes section instead of opening a separate
+    /// bottom-right Keyframes pane.
     pub fn open_inline_keyframes(&mut self) {
         self.dock.remove_kind(PaneKind::Keyframes);
         if !self.compact && !self.meters.phone && !self.dock.contains(PaneKind::Inspector) {
             self.dock.split_leaf(&[], PaneKind::Inspector, DockSide::Right);
         }
+        let tab = if self
+            .sole_selection()
+            .and_then(|id| self.clip(&id))
+            .is_some_and(|clip| clip.kind == model::ClipKind::Text)
+        {
+            "Text"
+        } else {
+            "Video"
+        };
         self.inspector_jump = (
             self.inspector_jump.0.wrapping_add(1),
-            "Video",
+            tab,
             "Keyframes",
         );
     }

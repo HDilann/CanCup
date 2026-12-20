@@ -569,7 +569,16 @@ fn video_filter(
         }
         _ => String::new(),
     };
-    parts.push(format!("scale={width}:{height}:flags=bilinear{convert}"));
+    let flags = if deep.is_none()
+        && options.filter_chain.is_none()
+        && width <= 1920
+        && height <= 1080
+    {
+        "fast_bilinear"
+    } else {
+        "bilinear"
+    };
+    parts.push(format!("scale={width}:{height}:flags={flags}{convert}"));
     if let Some(chain) = &options.filter_chain {
         parts.push(chain.clone());
         parts.push(format!("scale={width}:{height}:flags=bilinear"));
@@ -1388,8 +1397,12 @@ impl Decoder {
         let stride = filtered.stride(0);
         let data = filtered.data(0);
         let mut pixels = Vec::with_capacity(row * height as usize);
-        for y in 0..height as usize {
-            pixels.extend_from_slice(&data[y * stride..y * stride + row]);
+        if stride == row {
+            pixels.extend_from_slice(&data[..row * height as usize]);
+        } else {
+            for y in 0..height as usize {
+                pixels.extend_from_slice(&data[y * stride..y * stride + row]);
+            }
         }
         let frame = match deep {
             Some(signal) => Frame::from_rgba64(width, height, pixels, signal),

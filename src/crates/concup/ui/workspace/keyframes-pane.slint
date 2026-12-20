@@ -405,11 +405,23 @@ export component KeyframesPane inherits Pane {
                 Rectangle { horizontal-stretch: 1; }
                 VerticalLayout {
                     alignment: center;
-                    Button {
-                        label: I18n.t("keyframesPane.clearAllKeys");
-                        ghost: true;
-                        enabled: root.any;
-                        clicked => { KeyEditor.clear-all(); }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Button {
+                            label: "Delete Key";
+                            glyph: Glyph.trash;
+                            ghost: true;
+                            enabled: root.any && root.focus-row.state.here;
+                            clicked => {
+                                KeyEditor.delete-key(root.focus-row.field, root.focus-row.param, KeyEditor.at);
+                            }
+                        }
+                        Button {
+                            label: I18n.t("keyframesPane.clearAllKeys");
+                            ghost: true;
+                            enabled: root.any;
+                            clicked => { KeyEditor.clear-all(); }
+                        }
                     }
                 }
             }

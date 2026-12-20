@@ -201,6 +201,69 @@ impl Studio {
             .set_preview_frame(self.monitor.image.clone());
     }
 
+    /// Lightweight UI sync for playback ticks: updates playhead, scroll,
+    /// monitor metadata, and (only when a selected clip is animated) stage
+    /// & keyframe readouts without rebuilding the full timeline/inspector
+    /// models 60 times per second.
+    pub fn publish_playback_tick(&self, app: &App, models: &Models) {
+        let editor = app.global::<Editor>();
+        editor.set_playhead(self.playhead);
+        if (editor.get_scroll_left() - self.lanes.scroll_left).abs() > 1e-4 {
+            editor.set_scroll_left(self.lanes.scroll_left);
+        }
+        let timeline = self.timeline();
+        let playhead = f64::from(self.playhead);
+        let showing = timeline
+            .clips
+            .iter()
+            .filter(|clip| {
+                (clip.kind.is_visual()
+                    || matches!(clip.kind, model::ClipKind::Text | model::ClipKind::Shape))
+                    && clip.start <= playhead
+                    && playhead < clip.start + clip.duration
+            })
+            .max_by_key(|clip| -self.row_of(&clip.track_id));
+        let source = self
+            .source
+            .as_ref()
+            .filter(|source| source.kind != model::MediaKind::Audio);
+        let has_pic = source.is_some() || showing.is_some();
+        if editor.get_has_picture() != has_pic {
+            editor.set_has_picture(has_pic);
+        }
+        let clip_name: SharedString = source
+            .map(|source| source.name.as_str())
+            .or(showing.map(|clip| clip.name.as_str()))
+            .unwrap_or_default()
+            .into();
+        if editor.get_preview_clip_name() != clip_name {
+            editor.set_preview_clip_name(clip_name);
+        }
+        if editor.get_playing() != self.playing {
+            editor.set_playing(self.playing);
+        }
+        self.publish_frame(app);
+
+        if let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)) {
+            app.global::<KeyEditor>()
+                .set_at(place_in(clip, self.playhead) as f32);
+            let animated = !clip.keys.is_empty()
+                || clip.motion_track.as_ref().is_some_and(|mt| !mt.points.is_empty())
+                || clip.follow_track_clip_id.is_some();
+            if animated {
+                sync(&models.stage, self.stage_items());
+                editor.set_selected_clip(self.selected());
+                let keys = app.global::<Keyframes>();
+                let rows = self.key_rows();
+                keys.set_available(!rows.is_empty());
+                let (all_here, any_here) = self.transform_key_all_state();
+                keys.set_all_here(all_here);
+                keys.set_any_here(any_here);
+                sync(&models.key_rows, rows);
+            }
+        }
+    }
+
     /// The timeline and the readouts that follow it: what runs on every
     /// event of a scrub, a drag, a trim or a knob.
     pub fn publish_lanes(&self, app: &App, models: &Models) {

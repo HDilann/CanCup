@@ -22,7 +22,7 @@ use std::sync::Arc;
 use concup_host::preview::FrameSpec;
 use concup_project::model::{MediaItem, Project};
 
-use crate::host::{spawn_detached, spawn_frame};
+use crate::host::spawn_frame;
 use crate::i18n::{t, tf};
 use crate::panes::Msg;
 use crate::studio::Studio;
@@ -229,7 +229,16 @@ impl MonitorPane {
                     self.cadence.report(fps);
                 }
                 let stale = self.main_revision != studio.preview_revision;
-                if !stale {
+                // Real-time frame dropping during playback: if decoding fell
+                // more than ~1.5 frames behind the audio playback clock and a
+                // newer frame is already queued, drop this late frame instead
+                // of wasting GPU upload & Slint layout time on it.
+                let late_during_playback = spec.moving
+                    && studio.playing
+                    && self.wanted
+                    && self.last_rendered.is_some()
+                    && (f64::from(studio.preview_time()) - spec.time) > (1.5 / fps.max(1.0));
+                if !stale && !late_during_playback {
                     self.show(result, spec, self.main_revision, studio);
                 }
                 if self.wanted || stale {
@@ -453,7 +462,10 @@ impl MonitorPane {
                     } else {
                         2
                     };
-                    spawn_detached(move || monitor.prefetch(clips, &settings, spec, ahead));
+                    concup_host::scheduler().submit(
+                        concup_media::Priority::Preview,
+                        move || monitor.prefetch(clips, &settings, spec, ahead),
+                    );
                 }
                 frame
             },
