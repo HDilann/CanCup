@@ -463,7 +463,7 @@ impl MonitorPane {
                         2
                     };
                     concup_host::scheduler().submit(
-                        concup_media::Priority::Preview,
+                        concup_media::Priority::Playback,
                         move || monitor.prefetch(clips, &settings, spec, ahead),
                     );
                 }

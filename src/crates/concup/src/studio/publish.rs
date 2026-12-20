@@ -249,7 +249,7 @@ impl Studio {
                 .set_at(place_in(clip, self.playhead) as f32);
             let animated = !clip.keys.is_empty()
                 || clip.motion_track.as_ref().is_some_and(|mt| !mt.points.is_empty())
-                || clip.follow_track_clip_id.is_some();
+                || clip.follow_track.is_some();
             if animated {
                 sync(&models.stage, self.stage_items());
                 editor.set_selected_clip(self.selected());
