@@ -161,17 +161,29 @@ impl Studio {
             }
         }
 
+        // A transition snaps inline across the cut seam between two adjacent
+        // visual clips on the same track — never floating mid-clip or on an
+        // overlay track above it.
+        if plan.media.starts_with("transition:") {
+            let snap_window = f64::from(plan.duration).max(2.0);
+            let cut = self
+                .nearest_cut_clip(Some(&track.id), sec, snap_window)
+                .or_else(|| self.nearest_cut_clip(None, sec, snap_window));
+            let Some((incoming_id, incoming_track_id, cut_at, max_dur)) = cut else {
+                return None;
+            };
+            let frame = self.frame_seconds();
+            let duration = f64::from(TRANSITION_DURATION).min(max_dur).max(frame);
+            plan.target_clip_id = Some(incoming_id);
+            plan.row = self.row_of(&incoming_track_id);
+            plan.duration = duration as f32;
+            plan.start = (cut_at - duration / 2.0).max(0.0) as f32;
+            return Some(plan);
+        }
+
         plan.start = self
             .snapped(seconds.max(0.0), 8.0 * self.lanes.seconds_per_pixel, "")
             .max(0.0);
-        // A transition near a cut is centred on it, as `place_transition`
-        // will lay it, so the ghost is where the clip lands.
-        if plan.media.starts_with("transition:") {
-            let half = f64::from(plan.duration) / 2.0;
-            if let Some(cut) = self.nearest_cut(f64::from(plan.start), half) {
-                plan.start = (cut - half).max(0.0) as f32;
-            }
-        }
         Some(plan)
     }
 
@@ -194,6 +206,44 @@ impl Studio {
 
     /// Commits a plan that has a lane, and selects what it made.
     pub fn place(&mut self, plan: &DropPlan) {
+        // Transitions ALWAYS attach inline across a cut seam between two
+        // adjacent clips — never falling through to standalone `video_effects`
+        // or spawning an overlay `fx` clip.
+        if let Some(transition) = plan.media.strip_prefix("transition:") {
+            let target = plan
+                .target_clip_id
+                .as_deref()
+                .filter(|id| {
+                    self.clip(id)
+                        .is_some_and(|clip| self.outgoing_of(clip).is_some())
+                })
+                .map(str::to_owned)
+                .or_else(|| {
+                    let row_track = self.row_track(plan.row).map(|t| t.id.as_str());
+                    let search_at = f64::from(plan.start) + f64::from(plan.duration) / 2.0;
+                    let window = f64::from(plan.duration).max(2.0);
+                    self.nearest_cut_clip(row_track, search_at, window)
+                        .or_else(|| self.nearest_cut_clip(None, search_at, window))
+                        .map(|(incoming_id, ..)| incoming_id)
+                });
+            match target {
+                Some(incoming_id) => {
+                    self.attach_transition_inline(
+                        &incoming_id,
+                        transition,
+                        f64::from(plan.duration),
+                    );
+                }
+                None => {
+                    self.notify(
+                        "Place a transition across a cut between two adjacent clips",
+                        false,
+                    );
+                }
+            }
+            return;
+        }
+
         if let Some(target_id) = &plan.target_clip_id {
             let Some(target) = self.clip(target_id).cloned() else {
                 return;
@@ -236,16 +286,7 @@ impl Studio {
             return;
         }
         if let Some(transition) = plan.media.strip_prefix("transition:") {
-            let created = self.place_transition(
-                transition,
-                &plan.label,
-                Some(track_id),
-                f64::from(plan.start),
-                f64::from(plan.duration),
-            );
-            if let Some(id) = created {
-                self.selection = vec![id];
-            }
+            self.apply_transition(transition);
             return;
         }
         let created = if plan.kind == ClipKind::Text {
@@ -310,16 +351,7 @@ impl Studio {
             return;
         }
         if let Some(transition) = plan.media.strip_prefix("transition:") {
-            let created = self.place_transition(
-                transition,
-                &plan.label,
-                None,
-                start,
-                f64::from(plan.duration),
-            );
-            if let Some(id) = created {
-                self.selection = vec![id];
-            }
+            self.apply_transition(transition);
             return;
         }
         let created = if plan.kind == ClipKind::Text {
@@ -648,80 +680,109 @@ impl Studio {
         }
     }
 
-    /// Places the catalogue transition `id` as a clip of its own (#621):
-    /// centred on the cut the selection names (see
-    /// [`Studio::transition_cut`]), or, with no cut selected, at the
-    /// playhead - on the cut there if one is near, over the shot under it
-    /// if not. A transition is no longer written onto the clip coming in.
+    /// Attaches the catalogue transition `id` inline across the cut seam of
+    /// the selected cut (when one is selected), or otherwise the cut seam
+    /// nearest the current playhead on the main video track (falling back to
+    /// any visual track). Never spawns a standalone overlay `fx` block.
     pub fn apply_transition(&mut self, id: &str) {
-        let label = Catalogue::builtin()
-            .get(id)
-            .map(|package| package.manifest.effect.name.clone())
-            .unwrap_or_default();
         let duration = f64::from(TRANSITION_DURATION);
-        let at = match self.transition_cut() {
-            Ok(clip_id) => match self.clip(&clip_id) {
-                Some(clip) if self.outgoing_of(clip).is_some() => clip.start,
-                _ => f64::from(self.playhead.max(0.0)),
-            },
-            Err(_) => f64::from(self.playhead.max(0.0)),
+        let playhead = f64::from(self.playhead.max(0.0));
+        let main_track = self.timeline().main_track_id();
+        let target = match self.transition_cut() {
+            Ok(clip_id)
+                if self
+                    .clip(&clip_id)
+                    .is_some_and(|clip| self.outgoing_of(clip).is_some()) =>
+            {
+                Some(clip_id)
+            }
+            _ => self
+                .nearest_cut_clip(Some(&main_track), playhead, f64::INFINITY)
+                .or_else(|| self.nearest_cut_clip(None, playhead, f64::INFINITY))
+                .map(|(incoming_id, ..)| incoming_id),
         };
-        if let Some(created) = self.place_transition(id, &label, None, at, duration) {
-            self.selection = vec![created];
+        match target {
+            Some(incoming_id) => {
+                self.attach_transition_inline(&incoming_id, id, duration);
+            }
+            None => {
+                self.notify(
+                    "Place a transition across a cut between two adjacent clips",
+                    false,
+                );
+            }
         }
     }
 
-    /// Lays the catalogue transition `id` as a clip `duration` long (#621):
-    /// centred on the cut nearest `at` when one is within half its length,
-    /// from `at` over the shot there otherwise. On `track_id` when that
-    /// lane is free over its span; over the picture otherwise, where a
-    /// layer goes, since a transition acts on what is beneath it.
-    fn place_transition(
+    /// Attaches (or replaces) the catalogue transition `id` inline on
+    /// `incoming_id`'s `transition_in`, clamped to the cut's valid bounds,
+    /// in a single undoable step, and selects it to open the Transition Inspector.
+    fn attach_transition_inline(
         &mut self,
-        id: &str,
-        label: &str,
-        track_id: Option<String>,
-        at: f64,
-        duration: f64,
+        incoming_id: &str,
+        transition_id: &str,
+        requested_duration: f64,
     ) -> Option<String> {
-        let duration = duration.max(model::ranges::MIN_TRANSITION);
-        let start = match self.nearest_cut(at, duration / 2.0) {
-            Some(cut) => (cut - duration / 2.0).max(0.0),
-            None => at.max(0.0),
-        };
-        let track_id = track_id.filter(|lane| {
-            let free = self
-                .timeline()
-                .nearest_free_start(lane, start, duration, &[]);
-            (free - start).abs() < 1e-9
+        let clip = self.clip(incoming_id)?;
+        let duration = self.transition_duration(clip, requested_duration)?;
+        let canonical_id = Catalogue::builtin()
+            .get(transition_id)
+            .map(|package| package.manifest.effect.id.clone())
+            .unwrap_or_else(|| transition_id.to_owned());
+        self.apply(Command::UpdateClip {
+            clip_id: incoming_id.to_owned(),
+            patch: ClipPatch {
+                transition_in: Some(Some(Transition {
+                    id: canonical_id,
+                    duration,
+                    params: std::collections::BTreeMap::new(),
+                })),
+                ..ClipPatch::default()
+            },
         });
-        self.apply(Command::AddTransitionClip {
-            track_id,
-            start,
-            duration: Some(duration),
-            transition_id: id.to_owned(),
-            name: label.to_owned(),
-        })
+        self.selection.clear();
+        self.transition_selected = Some(incoming_id.to_owned());
+        Some(incoming_id.to_owned())
     }
 
-    /// The cut nearest `at`, within `within` seconds: where a picture ends
-    /// and the next on its lane begins.
-    fn nearest_cut(&self, at: f64, within: f64) -> Option<f64> {
+    /// The nearest valid cut seam between two adjacent visual clips meeting on
+    /// the same track: returns `(incoming_clip_id, track_id, cut_time, max_duration)`.
+    fn nearest_cut_clip(
+        &self,
+        track_id: Option<&str>,
+        at: f64,
+        within: f64,
+    ) -> Option<(String, String, f64, f64)> {
+        let frame = self.frame_seconds();
         let clips = &self.timeline().clips;
         clips
             .iter()
-            .filter(|incoming| {
-                incoming.kind.is_visual()
-                    && clips.iter().any(|outgoing| {
-                        outgoing.id != incoming.id
-                            && outgoing.kind.is_visual()
-                            && outgoing.track_id == incoming.track_id
-                            && (outgoing.start + outgoing.duration - incoming.start).abs() < 1e-3
-                    })
+            .filter_map(|incoming| {
+                if !incoming.kind.is_visual() {
+                    return None;
+                }
+                if let Some(tid) = track_id
+                    && incoming.track_id != tid
+                {
+                    return None;
+                }
+                let outgoing = clips.iter().find(|other| {
+                    other.id != incoming.id
+                        && other.kind.is_visual()
+                        && other.track_id == incoming.track_id
+                        && (other.start + other.duration - incoming.start).abs() < frame / 2.0
+                })?;
+                let cut = incoming.start;
+                if (cut - at).abs() > within {
+                    return None;
+                }
+                let max_dur = outgoing.duration.min(incoming.duration);
+                if max_dur < frame {
+                    return None;
+                }
+                Some((incoming.id.clone(), incoming.track_id.clone(), cut, max_dur))
             })
-            .map(|clip| clip.start)
-            .filter(|cut| (cut - at).abs() <= within)
-            .min_by(|a, b| (a - at).abs().total_cmp(&(b - at).abs()))
+            .min_by(|a, b| (a.2 - at).abs().total_cmp(&(b.2 - at).abs()))
     }
 
     /// The clip whose incoming transition is selected: the one picked on

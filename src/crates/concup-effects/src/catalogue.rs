@@ -1148,9 +1148,27 @@ impl Catalogue {
         }
     }
 
-    /// The package with this id or alias.
+    /// The package with this id or alias (with case-insensitive fallback on
+    /// id, aliases, or display name so legacy or renamed references resolve).
     pub fn get(&self, id: &str) -> Option<&Package> {
-        self.by_id.get(id).map(|&index| &self.packages[index])
+        if let Some(&index) = self.by_id.get(id) {
+            return Some(&self.packages[index]);
+        }
+        let needle = id.trim();
+        self.packages.iter().find(|package| {
+            package.manifest.effect.id.eq_ignore_ascii_case(needle)
+                || package
+                    .manifest
+                    .effect
+                    .name
+                    .eq_ignore_ascii_case(needle)
+                || package
+                    .manifest
+                    .effect
+                    .aliases
+                    .iter()
+                    .any(|alias| alias.eq_ignore_ascii_case(needle))
+        })
     }
 
     /// `link` read as a link to the package that stands in for its retired
