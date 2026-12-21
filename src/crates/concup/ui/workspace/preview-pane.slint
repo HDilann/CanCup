@@ -1653,20 +1653,21 @@ export component PreviewPane inherits Rectangle {
             }
 
             HorizontalLayout {
-                padding-left: root.width < 500px ? 6px : 10px;
-                padding-right: root.width < 500px ? 6px : 10px;
-                spacing: root.width < 500px ? 4px : 12px;
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 6px;
 
                 // Leading: where the playhead is, and how far it has to go.
                 HorizontalLayout {
-                    horizontal-stretch: root.width < 500px ? 0 : 1;
-                    spacing: root.width < 500px ? 4px : 8px;
+                    horizontal-stretch: 1;
+                    min-width: 96px;
+                    spacing: 6px;
                     alignment: start;
 
                     VerticalLayout {
                         alignment: center;
                         NumberField {
-                            width: root.width < 460px ? 88px : 116px;
+                            width: 96px;
                             value <=> root.shown-frames;
                             minimum: 0;
                             maximum: root.playhead-free ? 1000000000 : root.total-frames;
@@ -1685,20 +1686,31 @@ export component PreviewPane inherits Rectangle {
                         }
                     }
 
-                    if root.width >= 560px: Text {
-                        text: "/ " + Fmt.frames-timecode(root.duration, root.frame-rate);
-                        color: Theme.fg-dim;
-                        font-family: Theme.font-technical;
-                        font-size: Theme.fs;
-                        vertical-alignment: center;
-                        overflow: elide;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        clip: true;
+
+                        Text {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            text: "/ " + Fmt.frames-timecode(root.duration, root.frame-rate);
+                            color: Theme.fg-dim;
+                            font-family: Theme.font-technical;
+                            font-size: Theme.fs;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            opacity: root.width >= 560px ? 1.0 : 0.0;
+                        }
                     }
                 }
 
                 // Centre: the transport itself.
                 HorizontalLayout {
                     horizontal-stretch: 0;
-                    spacing: root.width < 460px ? 1px : 2px;
+                    spacing: 2px;
                     alignment: center;
 
                     IconButton {
@@ -1741,7 +1753,7 @@ export component PreviewPane inherits Rectangle {
                 // Trailing: what the output is and how close we are looking.
                 HorizontalLayout {
                     horizontal-stretch: 1;
-                    spacing: root.width < 500px ? 3px : 6px;
+                    spacing: 4px;
                     alignment: end;
 
                     VerticalLayout {

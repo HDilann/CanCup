@@ -105,20 +105,27 @@ pub enum SettingsMsg {
         result: Result<(), Halt>,
     },
     /// The Version page asks GitHub for the releases.
+    #[allow(dead_code)]
     CheckUpdates,
     /// The releases, newest first, or why they could not be had.
+    #[allow(dead_code)]
     UpdatesFetched(Result<Vec<Release>, String>),
     /// A release picked from the Version page's list.
+    #[allow(dead_code)]
     VersionChosen(i32),
     /// Put the picked release in this one's place.
+    #[allow(dead_code)]
     InstallVersion,
+    #[allow(dead_code)]
     InstallCancel,
     /// The switch's worker reporting its download, in megabytes.
+    #[allow(dead_code)]
     InstallProgress {
         fetched: f32,
         total: f32,
     },
     /// The switch's worker is done: what it did, or why not.
+    #[allow(dead_code)]
     InstallFinished {
         version: Version,
         result: Result<Installed, Halt>,
@@ -126,6 +133,7 @@ pub enum SettingsMsg {
 }
 
 /// The Version page's index in the column of pages.
+#[allow(dead_code)]
 const VERSION_PAGE: i32 = 6;
 /// The Shortcuts page's index, which the launch screen's Keyboard
 /// shortcuts card opens the sheet on.

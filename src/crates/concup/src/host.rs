@@ -334,6 +334,7 @@ impl Drop for SaveLane {
 
 /// Runs `work` on the interactive lane with nothing to report: the frames
 /// ahead of the playhead. Never for anything slow; see [`spawn_long`].
+#[allow(dead_code)]
 pub fn spawn_detached(work: impl FnOnce() + Send + 'static) {
     submit(
         sched::Lane::Io,

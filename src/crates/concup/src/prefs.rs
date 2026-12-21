@@ -302,6 +302,7 @@ impl Preferences {
     /// the name is one the list no longer has: it is the default, and a
     /// choice that has gone away should fall back to the default rather
     /// than to whatever happens to sit at its old position.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn accent_index(&self, names: impl IntoIterator<Item = impl AsRef<str>>) -> usize {
         let Some(wanted) = self.accent.as_deref().map(str::trim) else {
             return 0;
@@ -314,6 +315,7 @@ impl Preferences {
 
     /// The id an accent is remembered under: its name, lower-cased, so the
     /// file reads `"accent": "sky"` and a hand-typed capital still matches.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn accent_id(name: &str) -> String {
         name.trim().to_lowercase()
     }
@@ -321,6 +323,7 @@ impl Preferences {
     /// The remembered accent when it is a colour rather than a name: the
     /// hex, for the caller to parse. A hash is what tells the two apart,
     /// and no name on the list starts with one.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn custom_accent(&self) -> Option<&str> {
         self.accent
             .as_deref()

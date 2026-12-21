@@ -101,6 +101,8 @@ export component FloatingPreviewWindow inherits Window {
                 // so clicks/double-clicks near buttons can never hit drag/maximize.
                 Rectangle {
                     horizontal-stretch: 1;
+                    min-width: 0px;
+                    clip: true;
 
                     TouchArea {
                         width: parent.width;
@@ -137,9 +139,10 @@ export component FloatingPreviewWindow inherits Window {
                             }
                         }
 
-                        if root.width >= 480px: VerticalLayout {
+                        VerticalLayout {
                             alignment: center;
                             horizontal-stretch: 1;
+                            min-width: 0px;
                             Text {
                                 text: "\{Editor.output-width} × \{Editor.output-height} · \{Math.round(Editor.frame-rate)} fps";
                                 color: Theme.fg-dim;
@@ -147,6 +150,7 @@ export component FloatingPreviewWindow inherits Window {
                                 font-size: Theme.fs-sm;
                                 vertical-alignment: center;
                                 overflow: elide;
+                                opacity: root.width >= 480px ? 1.0 : 0.0;
                             }
                         }
                     }

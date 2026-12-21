@@ -1219,6 +1219,7 @@ impl Studio {
         });
     }
 
+    #[allow(dead_code)]
     fn edit_clip_direct(&mut self, id: &str, f: impl FnOnce(&mut Clip)) -> bool {
         let Some(clip) = self.clip(id).cloned() else {
             return false;
