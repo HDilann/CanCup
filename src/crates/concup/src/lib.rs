@@ -916,6 +916,23 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
         state.dock.split_leaf(&onto_path, taken, side);
         state.dock.remove_leaf(&from_path);
     }));
+    editor.on_dock_edge(on_dock!(|state, from: i32, side: DockSide| {
+        let from = from.max(0) as usize;
+        let Some(taken) = state.dock.kind_at(from) else {
+            return;
+        };
+        let Some(from_path) = state.dock.leaf_path(from) else {
+            return;
+        };
+        if from_path.is_empty() {
+            return;
+        }
+        state.dock.remove_leaf(&from_path);
+        state.dock.dock_edge(taken, side);
+    }));
+    editor.on_dock_reset(move |preset: i32| {
+        reset_layout_preset(preset);
+    });
     editor.on_dock_add(on_dock!(|state, kind: PaneKind| {
         if kind == PaneKind::Keyframes {
             return;
@@ -2651,8 +2668,31 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                             state.split_at(at, true);
                         }
                         "save" => state.save(true),
+                        "reset-layout" | "layout-tall-preview" => {
+                            state.dock = crate::dock::default_dock();
+                            state.preview_floating = false;
+                            state.dock_before_float = None;
+                        }
+                        "layout-side-by-side" => {
+                            state.dock = crate::dock::bottom_split_dock();
+                            state.preview_floating = false;
+                            state.dock_before_float = None;
+                        }
                         _ => {}
                     }
+                }
+                if action == "reset-layout" || action == "layout-tall-preview" || action == "layout-side-by-side" {
+                    let floated = FLOATING_PREVIEW.with(|slot| slot.borrow_mut().take());
+                    FLOATING_DOCK_TIMER.with(|slot| {
+                        *slot.borrow_mut() = None;
+                    });
+                    if let Some(win) = floated {
+                        let _ = win.hide();
+                    }
+                    let editor = app.global::<Editor>();
+                    editor.set_preview_floating(false);
+                    editor.set_preview_dock_drop_hover(false);
+                    shell.studio.borrow().remember_layout_soon();
                 }
                 if action == "close-window" {
                     shell.studio.borrow_mut().confirm = Some(studio::Confirm::CloseWindow);
@@ -3352,9 +3392,39 @@ fn dock_preview_window() {
     });
 }
 
-/// Adds a pane of `kind` beside the largest seat: to its right when that
-/// seat is wide enough to halve across, else below it.
+/// Restores a named workspace layout preset and closes any active Floating Preview.
+/// `0` = Tall Preview (Right) default layout, `1` = Side-by-Side Bottom.
+fn reset_layout_preset(preset: i32) {
+    FLOATING_DOCK_TIMER.with(|slot| {
+        *slot.borrow_mut() = None;
+    });
+    let floated = FLOATING_PREVIEW.with(|slot| slot.borrow_mut().take());
+    if let Some(win) = floated {
+        let _ = win.hide();
+    }
+    Shell::with(|shell, app| {
+        let mut state = shell.studio.borrow_mut();
+        state.preview_floating = false;
+        state.dock_before_float = None;
+        state.dock = match preset {
+            1 => crate::dock::bottom_split_dock(),
+            _ => crate::dock::default_dock(),
+        };
+        let editor = app.global::<Editor>();
+        editor.set_preview_floating(false);
+        editor.set_preview_dock_drop_hover(false);
+        state.publish_dock_remembered(&app, &shell.models);
+    });
+}
+
+/// Adds a pane of `kind`: when restoring a missing `Preview`, docks it as a
+/// full-height right-hand column matching the default portrait editing layout;
+/// otherwise splits the largest seat along its longer axis.
 pub(crate) fn add_pane(state: &mut Studio, kind: PaneKind) {
+    if kind == PaneKind::Preview && !state.dock.contains(PaneKind::Preview) {
+        state.dock.dock_edge(PaneKind::Preview, DockSide::Right);
+        return;
+    }
     let seats = state.dock_layout().seats;
     let Some(biggest) = seats
         .iter()

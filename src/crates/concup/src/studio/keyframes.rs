@@ -3131,6 +3131,10 @@ impl Studio {
                     &keymap::label(&self.prefs, "next-edit"),
                     true,
                 ),
+                rule(),
+                row("reset-layout", "Reset Layout".to_owned(), Glyph::Reset, "", true),
+                row("layout-tall-preview", "Tall Preview (Right)".to_owned(), Glyph::Slot, "", true),
+                row("layout-side-by-side", "Side-by-Side Bottom".to_owned(), Glyph::Slot, "", true),
             ],
             _ => Vec::new(),
         }

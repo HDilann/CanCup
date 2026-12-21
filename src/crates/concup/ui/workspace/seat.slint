@@ -547,9 +547,9 @@ export component Seat inherits Rectangle {
         height: (landing.side == DockSide.top || landing.side == DockSide.bottom)
             ? root.height / 2 : root.height;
         border-radius: Theme.r-lg;
-        background: Theme.accent-soft;
+        background: #5FB8FF.with-alpha(0.18);
         border-width: 2px;
-        border-color: Theme.accent;
+        border-color: #5FB8FF;
 
         animate x, y, width, height {
             duration: 90ms;

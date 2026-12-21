@@ -3,6 +3,8 @@
 
 import { Theme } from "../theme/theme.slint";
 import { Editor } from "../editor.slint";
+import { DockSide } from "../dock.slint";
+import { Payload } from "../util.slint";
 import { ColSplitter, RowSplitter } from "splitter.slint";
 import { Seat } from "seat.slint";
 
@@ -74,5 +76,61 @@ export component Workspace inherits Rectangle {
             pressed => { Editor.divider-pressed(divider.index); }
             moved(delta) => { Editor.divider-dragged(divider.index, delta); }
         }
+    }
+
+    // Outer editor-edge full-height drop zones so any panel (e.g. Preview)
+    // can be dragged and docked as a full-height left or right column.
+    edge-left := DropArea {
+        x: 0;
+        y: 0;
+        width: 24px;
+        height: root.height;
+
+        can-drop(event) => {
+            return Payload.pane-seat(Payload.text(event.data)) >= 0
+                ? DragAction.move : DragAction.none;
+        }
+        dropped(event) => {
+            Editor.dock-edge(Payload.pane-seat(Payload.text(event.data)), DockSide.left);
+            return DragAction.move;
+        }
+    }
+
+    edge-right := DropArea {
+        x: root.width - 24px;
+        y: 0;
+        width: 24px;
+        height: root.height;
+
+        can-drop(event) => {
+            return Payload.pane-seat(Payload.text(event.data)) >= 0
+                ? DragAction.move : DragAction.none;
+        }
+        dropped(event) => {
+            Editor.dock-edge(Payload.pane-seat(Payload.text(event.data)), DockSide.right);
+            return DragAction.move;
+        }
+    }
+
+    if edge-left.has-drag: Rectangle {
+        x: 4px;
+        y: 4px;
+        width: Math.max(120px, root.width * 0.28);
+        height: root.height - 8px;
+        border-radius: Theme.r-lg;
+        background: #5FB8FF.with-alpha(0.18);
+        border-width: 2px;
+        border-color: #5FB8FF;
+    }
+
+    if edge-right.has-drag: Rectangle {
+        x: root.width - Math.max(120px, root.width * 0.28) - 4px;
+        y: 4px;
+        width: Math.max(120px, root.width * 0.28);
+        height: root.height - 8px;
+        border-radius: Theme.r-lg;
+        background: #5FB8FF.with-alpha(0.18);
+        border-width: 2px;
+        border-color: #5FB8FF;
     }
 }

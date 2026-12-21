@@ -62,6 +62,11 @@ export global Editor {
     /// A panel was dragged from one seat and dropped on another. The middle
     /// trades the two; an edge splits the seat it landed on.
     callback dock-dropped(from: int, onto: int, side: DockSide);
+    /// A panel was dragged to the outer left/right edge of the editor to dock
+    /// as a full-height column.
+    callback dock-edge(from: int, side: DockSide);
+    /// Restores a preset layout: 0 = Tall Preview (Right), 1 = Side-by-Side Bottom.
+    callback dock-reset(preset: int);
 
     /// A gutter went down, and then moved. Two callbacks rather than one
     /// absolute position, because the ratio a drag is adjusting is the one it

@@ -180,6 +180,7 @@ export component TitleBar inherits Rectangle {
     callback open-settings();
     /// A view was picked from the add-panel list.
     callback add-pane(kind: PaneKind);
+    callback reset-layout(preset: int);
     callback export-clicked();
 
     width: 100%;
@@ -315,6 +316,7 @@ export component TitleBar inherits Rectangle {
             horizontal-stretch: 0;
             AddPaneButton {
                 added(kind) => { root.add-pane(kind); }
+                reset-layout(preset) => { root.reset-layout(preset); }
             }
         }
 

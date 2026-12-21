@@ -3111,11 +3111,17 @@ impl Studio {
             .and_then(Dock::from_saved)
             .unwrap_or_else(default_dock);
         dock.remove_kind(PaneKind::Keyframes);
+        if !dock.has_all_core_panes() {
+            dock = default_dock();
+        }
         let mut dock_aside = saved
             .and_then(|layout| layout.compact.as_ref())
             .and_then(Dock::from_saved)
             .unwrap_or_else(crate::dock::compact_dock);
         dock_aside.remove_kind(PaneKind::Keyframes);
+        if !dock_aside.contains(PaneKind::Preview) || !dock_aside.contains(PaneKind::Timeline) {
+            dock_aside = crate::dock::compact_dock();
+        }
         let custom_curve_presets = Self::load_curve_presets(&host.dirs);
         let mut start = crate::panes::start::StartPane::default();
         if let Some(location) = prefs.project_location() {

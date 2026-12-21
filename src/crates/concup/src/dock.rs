@@ -197,6 +197,32 @@ impl Dock {
         }
     }
 
+    /// Wraps the entire dock tree so `kind` becomes a full-height left/right
+    /// column (or full-width top/bottom row) at the root of the workspace.
+    pub fn dock_edge(&mut self, kind: PaneKind, side: DockSide) {
+        let existing = Box::new(std::mem::replace(self, Dock::Leaf(kind)));
+        let (columns, ratio, first, second) = match side {
+            DockSide::Left => (true, 0.30, Dock::leaf(kind), existing),
+            DockSide::Right => (true, 0.68, existing, Dock::leaf(kind)),
+            DockSide::Top => (false, 0.42, Dock::leaf(kind), existing),
+            _ => (false, 0.58, existing, Dock::leaf(kind)),
+        };
+        *self = Dock::Split {
+            columns,
+            ratio,
+            first,
+            second,
+        };
+    }
+
+    /// True when the dock holds all four core workspace panels.
+    pub fn has_all_core_panes(&self) -> bool {
+        self.contains(PaneKind::Media)
+            && self.contains(PaneKind::Preview)
+            && self.contains(PaneKind::Inspector)
+            && self.contains(PaneKind::Timeline)
+    }
+
     fn find_kind_path(&self, target: PaneKind) -> Option<Vec<bool>> {
         match self {
             Dock::Leaf(kind) => (*kind == target).then(Vec::new),
@@ -284,32 +310,45 @@ pub fn lay_out(node: &Dock, (x, y, w, h): (f32, f32, f32, f32), out: &mut DockLa
     }
 }
 
-/// The arrangement the editor opens with: the inspector a column down the
-/// whole right side, and in the rest the library and the monitor across the
-/// top and the timeline under both of them. The inspector is the tallest
-/// thing in the window - a stack of sections that would otherwise scroll -
-/// and the timeline gives up its right end to it, which is the end with
-/// nothing on it yet. About 0.22 of the width to the inspector and 0.25 to
-/// the library, which is 0.32 of what is left once the inspector has had
-/// its share; the timeline takes the lower 0.4 of the height.
+/// Default full-height right-Preview portrait editing layout:
+/// - Left column: Top row = `Library` (`Media`) + `Inspector`; Bottom row = `Timeline`.
+/// - Right column (full height): `Preview`.
 pub fn default_dock() -> Dock {
     Dock::Split {
         columns: true,
-        ratio: 0.78,
+        ratio: 0.68,
         first: Box::new(Dock::Split {
             columns: false,
-            ratio: 0.6,
+            ratio: 0.58,
             first: Box::new(Dock::Split {
                 columns: true,
-                ratio: 0.32,
+                ratio: 0.45,
                 first: Dock::leaf(PaneKind::Media),
-                second: Dock::leaf(PaneKind::Preview),
+                second: Dock::leaf(PaneKind::Inspector),
             }),
-            // The timeline, whose VU meters are a column at its own right
-            // edge (see vu-meter.slint) rather than a seat of their own.
             second: Dock::leaf(PaneKind::Timeline),
         }),
-        second: Dock::leaf(PaneKind::Inspector),
+        second: Dock::leaf(PaneKind::Preview),
+    }
+}
+
+/// Alternate preset: `Library` + `Inspector` on top, `Timeline` + `Preview` side-by-side below.
+pub fn bottom_split_dock() -> Dock {
+    Dock::Split {
+        columns: false,
+        ratio: 0.48,
+        first: Box::new(Dock::Split {
+            columns: true,
+            ratio: 0.50,
+            first: Dock::leaf(PaneKind::Media),
+            second: Dock::leaf(PaneKind::Inspector),
+        }),
+        second: Box::new(Dock::Split {
+            columns: true,
+            ratio: 0.62,
+            first: Dock::leaf(PaneKind::Timeline),
+            second: Dock::leaf(PaneKind::Preview),
+        }),
     }
 }
 

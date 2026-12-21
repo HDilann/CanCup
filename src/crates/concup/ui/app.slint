@@ -779,6 +779,7 @@ export component App inherits Window {
                 close => { root.titlebar-close(); }
                 open-settings => { root.open-settings(); }
                 add-pane(kind) => { Editor.dock-add(kind); }
+                reset-layout(preset) => { Editor.dock-reset(preset); }
                 export-clicked => { root.export-clicked(); }
             }
 

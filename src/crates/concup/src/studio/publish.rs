@@ -119,9 +119,15 @@ impl Studio {
             return;
         }
         let (wide, compact) = if self.compact {
-            (&self.dock_aside, &self.dock)
+            (
+                self.dock_before_float.as_ref().unwrap_or(&self.dock_aside),
+                &self.dock,
+            )
         } else {
-            (&self.dock, &self.dock_aside)
+            (
+                self.dock_before_float.as_ref().unwrap_or(&self.dock),
+                &self.dock_aside,
+            )
         };
         let mut layout = self.prefs.layout.clone().unwrap_or_default();
         layout.wide = Some(wide.to_saved());

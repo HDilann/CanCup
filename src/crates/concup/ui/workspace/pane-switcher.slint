@@ -613,12 +613,12 @@ export component PaneSwitcher inherits Rectangle {
 // manager places a new window.
 export component AddPaneButton inherits Rectangle {
     callback added(kind: PaneKind);
+    callback reset-layout(preset: int);
 
-    property <length> menu-w: 168px;
-    /// Four view rows and the surface's padding; held to the room under the
-    /// button the way the seat's own menu is.
-    property <length> list-h: 4 * 26px + 8px;
-    property <length> menu-h: Math.min(root.list-h, Math.max(3 * 26px + 8px,
+    property <length> menu-w: 190px;
+    /// Four view rows, divider, three layout preset rows, and padding.
+    property <length> list-h: 7 * 26px + 9px + 8px;
+    property <length> menu-h: Math.min(root.list-h, Math.max(4 * 26px + 8px,
         Panes.room-below(root.absolute-position.y + root.height + 4px)));
 
     width: 24px;
@@ -688,6 +688,19 @@ export component AddPaneButton inherits Rectangle {
                     SwitchRow {
                         kind: PaneKind.timeline;
                         chosen => { menu.close(); root.added(PaneKind.timeline); }
+                    }
+                    SwitchDivider { }
+                    GuideActionRow {
+                        label: "Reset Layout";
+                        chosen => { menu.close(); root.reset-layout(0); }
+                    }
+                    GuideActionRow {
+                        label: "Tall Preview (Right)";
+                        chosen => { menu.close(); root.reset-layout(0); }
+                    }
+                    GuideActionRow {
+                        label: "Side-by-Side Bottom";
+                        chosen => { menu.close(); root.reset-layout(1); }
                     }
                 }
             }
