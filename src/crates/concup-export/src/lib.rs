@@ -239,6 +239,9 @@ pub struct ExportClip {
     /// Rounded corner radius percentage in `0.0..=100.0` (`0.0` = sharp).
     #[serde(default)]
     pub corner_radius: f64,
+    /// Per-corner radii `[tl, tr, bl, br]` in `0.0..=100.0`.
+    #[serde(default)]
+    pub corner_radii: [f64; 4],
     /// On a [`ClipKind::Transition`], which transition and its knobs. On a
     /// picture, the transition on the cut into it the old way, which
     /// `resolve_transitions` makes a transition clip of its own.
@@ -433,6 +436,7 @@ impl ExportClip {
             stretch_y: 1.0,
             opacity: 1.0,
             corner_radius: 0.0,
+            corner_radii: [0.0; 4],
             transition: None,
             stack_at: None,
             roles: Vec::new(),
@@ -2813,9 +2817,68 @@ fn composite_treated(
     // incoming lane grades the combined picture, one below grades the
     // stacks being combined. Leaving the pairing to the dissolve turned
     // every transition under a filter layer into a plain fade.
-    if let Some(span) = transitions.iter().find(|span| span.covers(time)) {
-        return combine_transition(compositor, plan, span, &planned)
-            .unwrap_or_else(|| dissolve_transition(compositor, plan, span, &planned));
+    let mut covering: Vec<&TransitionSpan> = transitions
+        .iter()
+        .filter(|span| span.covers(time))
+        .collect();
+    if !covering.is_empty() {
+        covering.sort_by_key(|span| span.track);
+        if covering.len() == 1 {
+            let span = covering[0];
+            return combine_transition(compositor, plan, span, &planned)
+                .unwrap_or_else(|| dissolve_transition(compositor, plan, span, &planned));
+        }
+        // Multiple transitions active at the same timestamp (e.g. overlapping
+        // cuts or simultaneous transitions on different tracks): evaluate them
+        // from lowest track upward so every active transition renders.
+        let mut combined_frame: Option<Frame> = None;
+        let mut prev_track: Option<usize> = None;
+        let len = covering.len();
+        for (idx, span) in covering.into_iter().enumerate() {
+            let stage_plan: std::borrow::Cow<'_, FramePlan> =
+                if let (Some(prev), Some(base)) = (prev_track, combined_frame.take()) {
+                    let mut layers = vec![ground_layer(base)];
+                    layers.extend(
+                        plan.layers
+                            .iter()
+                            .filter(|layer| layer.track > prev)
+                            .cloned(),
+                    );
+                    std::borrow::Cow::Owned(FramePlan {
+                        time: plan.time,
+                        width: plan.width,
+                        height: plan.height,
+                        canvas: plan.canvas,
+                        layers,
+                        treatments: Vec::new(),
+                        output: plan.output,
+                    })
+                } else {
+                    std::borrow::Cow::Borrowed(plan)
+                };
+            let is_last = idx + 1 == len;
+            let (below, over): (Vec<PlannedTreatment>, Vec<PlannedTreatment>) = planned
+                .iter()
+                .filter(|t| prev_track.is_none_or(|prev| t.track > prev))
+                .cloned()
+                .partition(|t| t.track < span.track);
+            let span_treatments = if is_last {
+                let mut all = below;
+                all.extend(over);
+                all
+            } else {
+                below
+            };
+            let frame = combine_transition(compositor, &stage_plan, span, &span_treatments)
+                .unwrap_or_else(|| {
+                    dissolve_transition(compositor, &stage_plan, span, &span_treatments)
+                });
+            if is_last {
+                return frame;
+            }
+            combined_frame = Some(frame);
+            prev_track = Some(span.track);
+        }
     }
     compositor.render(&with_treatments(plan, planned))
 }
@@ -3292,7 +3355,11 @@ impl PreviewSources {
         {
             return None;
         }
-        let span = self.transitions.iter().find(|span| span.covers(time))?;
+        let mut covering = self.transitions.iter().filter(|span| span.covers(time));
+        let span = covering.next()?;
+        if covering.next().is_some() {
+            return None;
+        }
         if self
             .plan
             .layers

@@ -176,6 +176,12 @@ pub fn flatten_timeline_in(
                 stretch_y: export_base(clip, KeyProperty::StretchY),
                 opacity: export_base(clip, KeyProperty::Opacity),
                 corner_radius: export_base(clip, KeyProperty::CornerRadius),
+                corner_radii: [
+                    export_base(clip, KeyProperty::CornerRadiusTL),
+                    export_base(clip, KeyProperty::CornerRadiusTR),
+                    export_base(clip, KeyProperty::CornerRadiusBL),
+                    export_base(clip, KeyProperty::CornerRadiusBR),
+                ],
                 track_offset_scale: resolve_track_offset(clip, project).0,
                 track_offset_samples: resolve_track_offset(clip, project).1,
                 // Passed through unconditionally: `resolve_transitions` is
@@ -388,7 +394,11 @@ pub fn export_base(clip: &concup_project::model::Clip, property: KeyProperty) ->
         KeyProperty::OffsetX
         | KeyProperty::OffsetY
         | KeyProperty::Rotation
-        | KeyProperty::CornerRadius => 0.0,
+        | KeyProperty::CornerRadius
+        | KeyProperty::CornerRadiusTL
+        | KeyProperty::CornerRadiusTR
+        | KeyProperty::CornerRadiusBL
+        | KeyProperty::CornerRadiusBR => 0.0,
     }
 }
 

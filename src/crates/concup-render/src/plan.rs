@@ -297,6 +297,8 @@ pub struct PlannedLayer {
     pub opacity: f32,
     /// Rounded corner radius percentage in `0.0..=100.0` (`0.0` = sharp).
     pub corner_radius: f32,
+    /// Per-corner radii `[tl, tr, bl, br]` in `0.0..=100.0`.
+    pub corner_radii: [f32; 4],
     /// How many times the frame the picture is, along the axis it is most:
     /// one for every picture but a title painted on a canvas grown past the
     /// frame to hold its ink. It is fitted this many times larger than the
@@ -331,6 +333,7 @@ impl PlannedLayer {
             blend: Blend::Normal,
             opacity: 1.0,
             corner_radius: 0.0,
+            corner_radii: [0.0; 4],
             overscan: 1.0,
         }
     }
@@ -438,6 +441,7 @@ impl PlannedLayer {
             || !self.transitions.is_empty()
             || self.blend != Blend::Normal
             || self.corner_radius > 0.0
+            || self.corner_radii.iter().any(|&r| r > 0.0)
         {
             return false;
         }
@@ -950,6 +954,7 @@ pub fn plan_frame(timeline: &Timeline, time: Rational) -> FramePlan {
             // sees a per-frame opacity - it has no idea fades exist.
             opacity: (clip.opacity_at(time) * clip.video_fade_factor(time)).clamp(0.0, 1.0),
             corner_radius: clip.corner_radius_at(time),
+            corner_radii: clip.corner_radii_at(time),
             overscan: clip.overscan as f32,
         });
     }

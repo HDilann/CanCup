@@ -237,84 +237,97 @@ component Header inherits Rectangle {
     }
 
     row := TouchArea {
-        HorizontalLayout {
+        VerticalLayout {
             padding-left: 8px;
             padding-right: 4px;
-            padding-top: 6px;
-            spacing: 1px;
-            // No `alignment: start` here. A start-aligned row gives every
-            // child its preferred width and stops stretching altogether — and
-            // the spacer's preferred width is nothing, so the two ends would
-            // collapse together. The switches are start-aligned on the
-            // *cross* axis individually, which is the part actually wanted.
-            //
-            // The lane's own switches - size, lock, visibility, mute - sit
-            // against the leading edge, and the menu of its other verbs,
-            // Delete first, sits alone against the trailing edge, with the
-            // row's give between them: a destructive verb is kept apart
-            // from the switches pressed all day, the way a form keeps
-            // Delete away from Save. A narrow column takes the squeeze from
-            // the gap, not from either end.
+            padding-top: 5px;
+            padding-bottom: 4px;
+            spacing: 2px;
 
-            VerticalLayout {
-                alignment: start;
-                SizeMenu {
-                    current: root.track.size;
-                    picked(size) => { root.sized(size); }
+            HorizontalLayout {
+                spacing: 1px;
+                // No `alignment: start` here. A start-aligned row gives every
+                // child its preferred width and stops stretching altogether — and
+                // the spacer's preferred width is nothing, so the two ends would
+                // collapse together. The switches are start-aligned on the
+                // *cross* axis individually, which is the part actually wanted.
+                //
+                // The lane's own switches - size, lock, visibility, mute - sit
+                // against the leading edge, and the menu of its other verbs,
+                // Delete first, sits alone against the trailing edge, with the
+                // row's give between them: a destructive verb is kept apart
+                // from the switches pressed all day, the way a form keeps
+                // Delete away from Save. A narrow column takes the squeeze from
+                // the gap, not from either end.
+
+                VerticalLayout {
+                    alignment: start;
+                    SizeMenu {
+                        current: root.track.size;
+                        picked(size) => { root.sized(size); }
+                    }
                 }
-            }
 
-            VerticalLayout {
-                alignment: start;
-                IconButton {
-                    glyph: root.track.locked ? Glyph.lock : Glyph.unlock;
-                    label: root.track.locked ? I18n.t("trackHeader.unlockLane") : I18n.t("trackHeader.lockLane");
-                    icon-size: 12px;
-                    idle: Theme.fg;
-                    checked: root.track.locked;
-                    clicked => {
-                        root.flag-changed(root.track.visible, root.track.muted,
-                            !root.track.locked);
+                VerticalLayout {
+                    alignment: start;
+                    IconButton {
+                        glyph: root.track.locked ? Glyph.lock : Glyph.unlock;
+                        label: root.track.locked ? I18n.t("trackHeader.unlockLane") : I18n.t("trackHeader.lockLane");
+                        icon-size: 12px;
+                        idle: Theme.fg;
+                        checked: root.track.locked;
+                        clicked => {
+                            root.flag-changed(root.track.visible, root.track.muted,
+                                !root.track.locked);
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    IconButton {
+                        // Checked when the lane is *off*: the button is lit to say
+                        // something is being withheld, which is the state worth
+                        // announcing.
+                        glyph: root.track.visible ? Glyph.eye : Glyph.eye-off;
+                        label: root.track.visible ? I18n.t("trackHeader.hideLane") : I18n.t("trackHeader.showLane");
+                        icon-size: 12px;
+                        idle: Theme.fg;
+                        checked: !root.track.visible;
+                        clicked => {
+                            root.flag-changed(!root.track.visible, root.track.muted,
+                                root.track.locked);
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    IconButton {
+                        glyph: root.track.muted ? Glyph.volume-off : Glyph.volume;
+                        label: root.track.muted ? I18n.t("trackHeader.unmuteLane") : I18n.t("trackHeader.muteLane");
+                        icon-size: 12px;
+                        idle: Theme.fg;
+                        checked: root.track.muted;
+                        clicked => {
+                            root.flag-changed(root.track.visible, !root.track.muted,
+                                root.track.locked);
+                        }
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                VerticalLayout {
+                    alignment: start;
+                    MoreMenu {
+                        removable: root.removable;
+                        removed => { root.removed(); }
                     }
                 }
             }
 
-            VerticalLayout {
-                alignment: start;
-                IconButton {
-                    // Checked when the lane is *off*: the button is lit to say
-                    // something is being withheld, which is the state worth
-                    // announcing.
-                    glyph: root.track.visible ? Glyph.eye : Glyph.eye-off;
-                    label: root.track.visible ? I18n.t("trackHeader.hideLane") : I18n.t("trackHeader.showLane");
-                    icon-size: 12px;
-                    idle: Theme.fg;
-                    checked: !root.track.visible;
-                    clicked => {
-                        root.flag-changed(!root.track.visible, root.track.muted,
-                            root.track.locked);
-                    }
-                }
-            }
-
-            VerticalLayout {
-                alignment: start;
-                IconButton {
-                    glyph: root.track.muted ? Glyph.volume-off : Glyph.volume;
-                    label: root.track.muted ? I18n.t("trackHeader.unmuteLane") : I18n.t("trackHeader.muteLane");
-                    icon-size: 12px;
-                    idle: Theme.fg;
-                    checked: root.track.muted;
-                    clicked => {
-                        root.flag-changed(root.track.visible, !root.track.muted,
-                            root.track.locked);
-                    }
-                }
-            }
-
-            Rectangle { horizontal-stretch: 1; }
-
-            if root.track.zone-label != "": VerticalLayout {
+            if root.track.zone-label != "" && root.height >= 42px: HorizontalLayout {
                 alignment: center;
                 Rectangle {
                     border-radius: Theme.r-xs;
@@ -330,8 +343,8 @@ component Header inherits Rectangle {
                         ? #9f63d666
                         : #34c46f66;
                     HorizontalLayout {
-                        padding-left: 5px;
-                        padding-right: 5px;
+                        padding-left: 6px;
+                        padding-right: 6px;
                         padding-top: 1px;
                         padding-bottom: 1px;
                         Text {
@@ -348,13 +361,7 @@ component Header inherits Rectangle {
                 }
             }
 
-            VerticalLayout {
-                alignment: start;
-                MoreMenu {
-                    removable: root.removable;
-                    removed => { root.removed(); }
-                }
-            }
+            Rectangle { vertical-stretch: 1; }
         }
     }
 }

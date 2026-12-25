@@ -272,6 +272,14 @@ pub struct Animation {
     pub volume: Track,
     /// Rounded corner radius percentage (`0.0..=100.0`).
     pub corner_radius: Track,
+    /// Top-left corner radius percentage (`0.0..=100.0`).
+    pub corner_radius_tl: Track,
+    /// Top-right corner radius percentage (`0.0..=100.0`).
+    pub corner_radius_tr: Track,
+    /// Bottom-left corner radius percentage (`0.0..=100.0`).
+    pub corner_radius_bl: Track,
+    /// Bottom-right corner radius percentage (`0.0..=100.0`).
+    pub corner_radius_br: Track,
 }
 
 /// The keys of a mask's numbers; see [`ShapeMask`] for what each is.
@@ -392,11 +400,25 @@ impl Animation {
             && self.opacity.is_empty()
             && self.volume.is_empty()
             && self.corner_radius.is_empty()
+            && self.corner_radius_tl.is_empty()
+            && self.corner_radius_tr.is_empty()
+            && self.corner_radius_bl.is_empty()
+            && self.corner_radius_br.is_empty()
     }
 
     /// Corner radius percentage at clip fraction `x` (`0.0..=100.0`).
     pub fn corner_radius_at(&self, base: f32, x: f64) -> f32 {
         (base + self.corner_radius.value_at(x, 0.0) as f32).clamp(0.0, 100.0)
+    }
+
+    /// Per-corner radii `[tl, tr, bl, br]` in `0.0..=100.0` at clip fraction `x`.
+    pub fn corner_radii_at(&self, base: [f32; 4], x: f64) -> [f32; 4] {
+        [
+            (base[0] + self.corner_radius_tl.value_at(x, 0.0) as f32).clamp(0.0, 100.0),
+            (base[1] + self.corner_radius_tr.value_at(x, 0.0) as f32).clamp(0.0, 100.0),
+            (base[2] + self.corner_radius_bl.value_at(x, 0.0) as f32).clamp(0.0, 100.0),
+            (base[3] + self.corner_radius_br.value_at(x, 0.0) as f32).clamp(0.0, 100.0),
+        ]
     }
 
     /// The clip's transform at `x`, a fraction of its length.

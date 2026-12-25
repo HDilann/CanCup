@@ -39,6 +39,21 @@ pub(super) fn apply(
             if let Some(corner_radius) = patch.corner_radius {
                 applied |= assign(&mut clip.corner_radius, corner_radius.clamp(0.0, 100.0));
             }
+            if let Some(r) = patch.corner_radius_tl {
+                applied |= assign(&mut clip.corner_radius_tl, r.clamp(0.0, 100.0));
+            }
+            if let Some(r) = patch.corner_radius_tr {
+                applied |= assign(&mut clip.corner_radius_tr, r.clamp(0.0, 100.0));
+            }
+            if let Some(r) = patch.corner_radius_bl {
+                applied |= assign(&mut clip.corner_radius_bl, r.clamp(0.0, 100.0));
+            }
+            if let Some(r) = patch.corner_radius_br {
+                applied |= assign(&mut clip.corner_radius_br, r.clamp(0.0, 100.0));
+            }
+            if let Some(linked) = patch.corner_radius_linked {
+                applied |= assign(&mut clip.corner_radius_linked, linked);
+            }
             if let Some(preserve) = patch.preserve_pitch {
                 applied |= assign(&mut clip.preserve_pitch, preserve);
             }
@@ -274,7 +289,11 @@ pub(super) fn apply(
             let value = match property {
                 KeyProperty::Scale => value.clamp(MIN_SCALE, MAX_SCALE),
                 KeyProperty::Opacity => value.clamp(0.0, 1.0),
-                KeyProperty::CornerRadius => value.clamp(0.0, 100.0),
+                KeyProperty::CornerRadius
+                | KeyProperty::CornerRadiusTL
+                | KeyProperty::CornerRadiusTR
+                | KeyProperty::CornerRadiusBL
+                | KeyProperty::CornerRadiusBR => value.clamp(0.0, 100.0),
                 // No ceiling, matching ClipPatch: the level fader goes to
                 // +24 dB because quiet material needs it, and a key is the
                 // same value at a different instant.

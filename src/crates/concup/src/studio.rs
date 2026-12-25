@@ -1727,6 +1727,10 @@ fn key_field_of(property: model::KeyProperty) -> ClipField {
         model::KeyProperty::Opacity => ClipField::Opacity,
         model::KeyProperty::Volume => ClipField::Volume,
         model::KeyProperty::CornerRadius => ClipField::CornerRadius,
+        model::KeyProperty::CornerRadiusTL => ClipField::CornerRadiusTL,
+        model::KeyProperty::CornerRadiusTR => ClipField::CornerRadiusTR,
+        model::KeyProperty::CornerRadiusBL => ClipField::CornerRadiusBL,
+        model::KeyProperty::CornerRadiusBR => ClipField::CornerRadiusBR,
     }
 }
 
@@ -1850,7 +1854,11 @@ fn knob_range(property: model::KeyProperty) -> (f64, f64) {
         model::KeyProperty::Rotation => (-180.0, 180.0),
         model::KeyProperty::StretchX | model::KeyProperty::StretchY => (0.1, 4.0),
         model::KeyProperty::Opacity => (0.0, 1.0),
-        model::KeyProperty::CornerRadius => (0.0, 100.0),
+        model::KeyProperty::CornerRadius
+        | model::KeyProperty::CornerRadiusTL
+        | model::KeyProperty::CornerRadiusTR
+        | model::KeyProperty::CornerRadiusBL
+        | model::KeyProperty::CornerRadiusBR => (0.0, 100.0),
         model::KeyProperty::Volume => (-60.0, 24.0),
     }
 }
@@ -2301,6 +2309,21 @@ fn clip_edit_commands(id: &str, before: &Clip, after: &Clip, magnetic: bool) -> 
     }
     if after.corner_radius != before.corner_radius {
         patch.corner_radius = Some(after.corner_radius);
+    }
+    if after.corner_radius_tl != before.corner_radius_tl {
+        patch.corner_radius_tl = Some(after.corner_radius_tl);
+    }
+    if after.corner_radius_tr != before.corner_radius_tr {
+        patch.corner_radius_tr = Some(after.corner_radius_tr);
+    }
+    if after.corner_radius_bl != before.corner_radius_bl {
+        patch.corner_radius_bl = Some(after.corner_radius_bl);
+    }
+    if after.corner_radius_br != before.corner_radius_br {
+        patch.corner_radius_br = Some(after.corner_radius_br);
+    }
+    if after.corner_radius_linked != before.corner_radius_linked {
+        patch.corner_radius_linked = Some(after.corner_radius_linked);
     }
     if after.preserve_pitch != before.preserve_pitch {
         patch.preserve_pitch = Some(after.preserve_pitch);

@@ -158,12 +158,48 @@ impl Studio {
                 ClipField::Opacity => {
                     write_keyable(clip, model::KeyProperty::Opacity, value.clamp(0.0, 1.0), at)
                 }
-                ClipField::CornerRadius => write_keyable(
-                    clip,
-                    model::KeyProperty::CornerRadius,
-                    value.clamp(0.0, 100.0),
-                    at,
-                ),
+                ClipField::CornerRadius => {
+                    let v = value.clamp(0.0, 100.0);
+                    write_keyable(clip, model::KeyProperty::CornerRadius, v, at);
+                    if clip.corner_radius_linked {
+                        write_keyable(clip, model::KeyProperty::CornerRadiusTL, v, at);
+                        write_keyable(clip, model::KeyProperty::CornerRadiusTR, v, at);
+                        write_keyable(clip, model::KeyProperty::CornerRadiusBL, v, at);
+                        write_keyable(clip, model::KeyProperty::CornerRadiusBR, v, at);
+                    }
+                }
+                ClipField::CornerRadiusTL
+                | ClipField::CornerRadiusTR
+                | ClipField::CornerRadiusBL
+                | ClipField::CornerRadiusBR => {
+                    let v = value.clamp(0.0, 100.0);
+                    let prop = match field {
+                        ClipField::CornerRadiusTL => model::KeyProperty::CornerRadiusTL,
+                        ClipField::CornerRadiusTR => model::KeyProperty::CornerRadiusTR,
+                        ClipField::CornerRadiusBL => model::KeyProperty::CornerRadiusBL,
+                        _ => model::KeyProperty::CornerRadiusBR,
+                    };
+                    if clip.corner_radius_linked {
+                        write_keyable(clip, model::KeyProperty::CornerRadius, v, at);
+                        write_keyable(clip, model::KeyProperty::CornerRadiusTL, v, at);
+                        write_keyable(clip, model::KeyProperty::CornerRadiusTR, v, at);
+                        write_keyable(clip, model::KeyProperty::CornerRadiusBL, v, at);
+                        write_keyable(clip, model::KeyProperty::CornerRadiusBR, v, at);
+                    } else {
+                        write_keyable(clip, prop, v, at);
+                    }
+                }
+                ClipField::CornerRadiusLinked => {
+                    let linked = value != 0.0;
+                    clip.corner_radius_linked = linked;
+                    if linked {
+                        let v = clip.corner_radius_tl.clamp(0.0, 100.0);
+                        write_keyable(clip, model::KeyProperty::CornerRadius, v, at);
+                        write_keyable(clip, model::KeyProperty::CornerRadiusTR, v, at);
+                        write_keyable(clip, model::KeyProperty::CornerRadiusBL, v, at);
+                        write_keyable(clip, model::KeyProperty::CornerRadiusBR, v, at);
+                    }
+                }
                 ClipField::CutoutFeather => {
                     clip.cutout.get_or_insert_with(model::Cutout::auto).feather =
                         value.clamp(0.0, model::MAX_FEATHER);

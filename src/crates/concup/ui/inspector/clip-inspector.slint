@@ -1820,6 +1820,10 @@ export component InlineKeyframesSection inherits VerticalLayout {
             : KeyEditor.rows.length > 7 && KeyEditor.rows[7].field == field ? 7
             : KeyEditor.rows.length > 8 && KeyEditor.rows[8].field == field ? 8
             : KeyEditor.rows.length > 9 && KeyEditor.rows[9].field == field ? 9
+            : KeyEditor.rows.length > 10 && KeyEditor.rows[10].field == field ? 10
+            : KeyEditor.rows.length > 11 && KeyEditor.rows[11].field == field ? 11
+            : KeyEditor.rows.length > 12 && KeyEditor.rows[12].field == field ? 12
+            : KeyEditor.rows.length > 13 && KeyEditor.rows[13].field == field ? 13
             : -1;
     }
 
@@ -1928,7 +1932,11 @@ export component InlineKeyframesSection inherits VerticalLayout {
                     || row.field == ClipField.rotation
                     || row.field == ClipField.opacity
                     || (root.show-stretch && (row.field == ClipField.stretch-x || row.field == ClipField.stretch-y))
-                    || (root.show-corner-radius && row.field == ClipField.corner-radius);
+                    || (root.show-corner-radius && (row.field == ClipField.corner-radius
+                        || row.field == ClipField.corner-radius-tl
+                        || row.field == ClipField.corner-radius-tr
+                        || row.field == ClipField.corner-radius-bl
+                        || row.field == ClipField.corner-radius-br));
                 visible: self.is-target;
                 height: self.is-target ? 40px : 0px;
                 clip: true;
@@ -2444,6 +2452,11 @@ export component VideoPanel inherits VerticalLayout {
     property <float> stretch-y;
     property <float> alpha;
     property <float> corner-radius;
+    property <float> corner-radius-tl;
+    property <float> corner-radius-tr;
+    property <float> corner-radius-bl;
+    property <float> corner-radius-br;
+    property <bool> corner-radius-linked: true;
     property <float> crop-left;
     property <float> crop-top;
     property <float> crop-right;
@@ -2508,6 +2521,11 @@ export component VideoPanel inherits VerticalLayout {
         root.stretch-y = root.selected.stretch-y;
         root.alpha = root.selected.opacity;
         root.corner-radius = root.selected.corner-radius;
+        root.corner-radius-tl = root.selected.corner-radius-tl;
+        root.corner-radius-tr = root.selected.corner-radius-tr;
+        root.corner-radius-bl = root.selected.corner-radius-bl;
+        root.corner-radius-br = root.selected.corner-radius-br;
+        root.corner-radius-linked = root.selected.corner-radius-linked;
         root.crop-left = root.selected.crop-left;
         root.crop-top = root.selected.crop-top;
         root.crop-right = root.selected.crop-right;
@@ -2747,7 +2765,245 @@ export component VideoPanel inherits VerticalLayout {
                 fmt: ParamFormat.percent;
                 unit: "%";
                 unit-scale: 1;
-                changed(v) => { root.set(ClipField.corner-radius, v); root.commit(); }
+                changed(v) => {
+                    root.corner-radius = v;
+                    if (root.corner-radius-linked) {
+                        root.corner-radius-tl = v;
+                        root.corner-radius-tr = v;
+                        root.corner-radius-bl = v;
+                        root.corner-radius-br = v;
+                    }
+                    root.set(ClipField.corner-radius, v);
+                    root.commit();
+                }
+            }
+
+            // Spatial 4-corner radius box with dead-center padlock toggle
+            Rectangle {
+                height: 76px;
+                border-radius: 6px;
+                background: #0A0A0A;
+                border-width: 1px;
+                border-color: #1F1F1F;
+
+                VerticalLayout {
+                    padding: 6px;
+                    spacing: 8px;
+
+                    // Top corners row (TL / TR)
+                    HorizontalLayout {
+                        spacing: 4px;
+                        // TL corner bracket
+                        Rectangle {
+                            width: 10px;
+                            height: 24px;
+                            Rectangle {
+                                x: 0;
+                                y: 2px;
+                                width: 8px;
+                                height: 2px;
+                                border-radius: 1px;
+                                background: root.corner-radius-linked ? #5FB8FF : Theme.fg-muted;
+                            }
+                            Rectangle {
+                                x: 0;
+                                y: 2px;
+                                width: 2px;
+                                height: 8px;
+                                border-radius: 1px;
+                                background: root.corner-radius-linked ? #5FB8FF : Theme.fg-muted;
+                            }
+                        }
+                        NumberField {
+                            width: 72px;
+                            height: 24px;
+                            value <=> root.corner-radius-tl;
+                            minimum: 0;
+                            maximum: 100;
+                            step: 1;
+                            precision: 0;
+                            unit: "%";
+                            changed(v) => {
+                                root.corner-radius-tl = v;
+                                if (root.corner-radius-linked) {
+                                    root.corner-radius = v;
+                                    root.corner-radius-tr = v;
+                                    root.corner-radius-bl = v;
+                                    root.corner-radius-br = v;
+                                }
+                                root.set(ClipField.corner-radius-tl, v);
+                                root.commit();
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        NumberField {
+                            width: 72px;
+                            height: 24px;
+                            value <=> root.corner-radius-tr;
+                            minimum: 0;
+                            maximum: 100;
+                            step: 1;
+                            precision: 0;
+                            unit: "%";
+                            changed(v) => {
+                                root.corner-radius-tr = v;
+                                if (root.corner-radius-linked) {
+                                    root.corner-radius = v;
+                                    root.corner-radius-tl = v;
+                                    root.corner-radius-bl = v;
+                                    root.corner-radius-br = v;
+                                }
+                                root.set(ClipField.corner-radius-tr, v);
+                                root.commit();
+                            }
+                        }
+                        // TR corner bracket
+                        Rectangle {
+                            width: 10px;
+                            height: 24px;
+                            Rectangle {
+                                x: 2px;
+                                y: 2px;
+                                width: 8px;
+                                height: 2px;
+                                border-radius: 1px;
+                                background: root.corner-radius-linked ? #5FB8FF : Theme.fg-muted;
+                            }
+                            Rectangle {
+                                x: 8px;
+                                y: 2px;
+                                width: 2px;
+                                height: 8px;
+                                border-radius: 1px;
+                                background: root.corner-radius-linked ? #5FB8FF : Theme.fg-muted;
+                            }
+                        }
+                    }
+
+                    // Bottom corners row (BL / BR)
+                    HorizontalLayout {
+                        spacing: 4px;
+                        // BL corner bracket
+                        Rectangle {
+                            width: 10px;
+                            height: 24px;
+                            Rectangle {
+                                x: 0;
+                                y: 20px;
+                                width: 8px;
+                                height: 2px;
+                                border-radius: 1px;
+                                background: root.corner-radius-linked ? #5FB8FF : Theme.fg-muted;
+                            }
+                            Rectangle {
+                                x: 0;
+                                y: 14px;
+                                width: 2px;
+                                height: 8px;
+                                border-radius: 1px;
+                                background: root.corner-radius-linked ? #5FB8FF : Theme.fg-muted;
+                            }
+                        }
+                        NumberField {
+                            width: 72px;
+                            height: 24px;
+                            value <=> root.corner-radius-bl;
+                            minimum: 0;
+                            maximum: 100;
+                            step: 1;
+                            precision: 0;
+                            unit: "%";
+                            changed(v) => {
+                                root.corner-radius-bl = v;
+                                if (root.corner-radius-linked) {
+                                    root.corner-radius = v;
+                                    root.corner-radius-tl = v;
+                                    root.corner-radius-tr = v;
+                                    root.corner-radius-br = v;
+                                }
+                                root.set(ClipField.corner-radius-bl, v);
+                                root.commit();
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        NumberField {
+                            width: 72px;
+                            height: 24px;
+                            value <=> root.corner-radius-br;
+                            minimum: 0;
+                            maximum: 100;
+                            step: 1;
+                            precision: 0;
+                            unit: "%";
+                            changed(v) => {
+                                root.corner-radius-br = v;
+                                if (root.corner-radius-linked) {
+                                    root.corner-radius = v;
+                                    root.corner-radius-tl = v;
+                                    root.corner-radius-tr = v;
+                                    root.corner-radius-bl = v;
+                                }
+                                root.set(ClipField.corner-radius-br, v);
+                                root.commit();
+                            }
+                        }
+                        // BR corner bracket
+                        Rectangle {
+                            width: 10px;
+                            height: 24px;
+                            Rectangle {
+                                x: 2px;
+                                y: 20px;
+                                width: 8px;
+                                height: 2px;
+                                border-radius: 1px;
+                                background: root.corner-radius-linked ? #5FB8FF : Theme.fg-muted;
+                            }
+                            Rectangle {
+                                x: 8px;
+                                y: 14px;
+                                width: 2px;
+                                height: 8px;
+                                border-radius: 1px;
+                                background: root.corner-radius-linked ? #5FB8FF : Theme.fg-muted;
+                            }
+                        }
+                    }
+                }
+
+                // Dead-center padlock toggle
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 26px;
+                    height: 26px;
+                    border-radius: 13px;
+                    background: root.corner-radius-linked ? #5FB8FF22 : #16161A;
+                    border-width: 1px;
+                    border-color: root.corner-radius-linked ? #5FB8FF : #2C2C32;
+
+                    IconButton {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        glyph: root.corner-radius-linked ? Glyph.lock : Glyph.unlock;
+                        label: root.corner-radius-linked ? "Unlink corners" : "Link all corners";
+                        icon-size: 13px;
+                        idle: root.corner-radius-linked ? #5FB8FF : Theme.fg-muted;
+                        checked: root.corner-radius-linked;
+                        clicked => {
+                            let next = !root.corner-radius-linked;
+                            root.corner-radius-linked = next;
+                            if (next) {
+                                root.corner-radius = root.corner-radius-tl;
+                                root.corner-radius-tr = root.corner-radius-tl;
+                                root.corner-radius-bl = root.corner-radius-tl;
+                                root.corner-radius-br = root.corner-radius-tl;
+                            }
+                            root.set(ClipField.corner-radius-linked, next ? 1 : 0);
+                            root.commit();
+                        }
+                    }
+                }
             }
 
             Row {

@@ -1832,6 +1832,14 @@ pub enum KeyProperty {
     Volume,
     /// `Clip::corner_radius`.
     CornerRadius,
+    /// `Clip::corner_radius_tl`.
+    CornerRadiusTL,
+    /// `Clip::corner_radius_tr`.
+    CornerRadiusTR,
+    /// `Clip::corner_radius_bl`.
+    CornerRadiusBL,
+    /// `Clip::corner_radius_br`.
+    CornerRadiusBR,
 }
 
 impl KeyProperty {
@@ -1848,6 +1856,10 @@ impl KeyProperty {
             KeyProperty::Opacity => "opacity",
             KeyProperty::Volume => "volume",
             KeyProperty::CornerRadius => "cornerRadius",
+            KeyProperty::CornerRadiusTL => "cornerRadiusTL",
+            KeyProperty::CornerRadiusTR => "cornerRadiusTR",
+            KeyProperty::CornerRadiusBL => "cornerRadiusBL",
+            KeyProperty::CornerRadiusBR => "cornerRadiusBR",
         }
     }
 
@@ -1863,12 +1875,16 @@ impl KeyProperty {
             "opacity" => KeyProperty::Opacity,
             "volume" => KeyProperty::Volume,
             "cornerRadius" => KeyProperty::CornerRadius,
+            "cornerRadiusTL" => KeyProperty::CornerRadiusTL,
+            "cornerRadiusTR" => KeyProperty::CornerRadiusTR,
+            "cornerRadiusBL" => KeyProperty::CornerRadiusBL,
+            "cornerRadiusBR" => KeyProperty::CornerRadiusBR,
             _ => return None,
         })
     }
 
     /// Every property that can be keyed, in the order a panel lists them.
-    pub const ALL: [KeyProperty; 9] = [
+    pub const ALL: [KeyProperty; 13] = [
         KeyProperty::Scale,
         KeyProperty::OffsetX,
         KeyProperty::OffsetY,
@@ -1878,6 +1894,10 @@ impl KeyProperty {
         KeyProperty::Opacity,
         KeyProperty::Volume,
         KeyProperty::CornerRadius,
+        KeyProperty::CornerRadiusTL,
+        KeyProperty::CornerRadiusTR,
+        KeyProperty::CornerRadiusBL,
+        KeyProperty::CornerRadiusBR,
     ];
 }
 
@@ -2539,6 +2559,11 @@ impl Default for ShapeStyle {
             width: 0.35,
             height: 0.0,
             corner_radius: 0.0,
+            corner_radius_tl: 0.0,
+            corner_radius_tr: 0.0,
+            corner_radius_bl: 0.0,
+            corner_radius_br: 0.0,
+            corner_radius_linked: true,
             sides: 6,
             points: 5,
             inner_radius: 0.45,
@@ -3033,6 +3058,21 @@ pub struct Clip {
     /// Rounded corner radius percentage in 0..=100 (0 = sharp).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub corner_radius: f64,
+    /// Top-left corner radius percentage in 0..=100.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub corner_radius_tl: f64,
+    /// Top-right corner radius percentage in 0..=100.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub corner_radius_tr: f64,
+    /// Bottom-left corner radius percentage in 0..=100.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub corner_radius_bl: f64,
+    /// Bottom-right corner radius percentage in 0..=100.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub corner_radius_br: f64,
+    /// Whether all four corner radii are linked together.
+    #[serde(default = "yes")]
+    pub corner_radius_linked: bool,
     /// Playback rate. 1 is normal. With a curve set this is the curve's
     /// mean, kept in step by the commands that set either.
     pub speed: f64,
@@ -3223,6 +3263,11 @@ impl Clip {
             stretch_y: 1.0,
             opacity: 1.0,
             corner_radius: 0.0,
+            corner_radius_tl: 0.0,
+            corner_radius_tr: 0.0,
+            corner_radius_bl: 0.0,
+            corner_radius_br: 0.0,
+            corner_radius_linked: true,
             speed: 1.0,
             preserve_pitch: true,
             speed_curve: None,
@@ -3277,6 +3322,22 @@ impl Clip {
         self.stretch_y = finite(self.stretch_y, 1.0).clamp(MIN_STRETCH, MAX_STRETCH);
         self.opacity = finite(self.opacity, 1.0).clamp(0.0, 1.0);
         self.corner_radius = finite(self.corner_radius, 0.0).clamp(0.0, 100.0);
+        self.corner_radius_tl = finite(self.corner_radius_tl, 0.0).clamp(0.0, 100.0);
+        self.corner_radius_tr = finite(self.corner_radius_tr, 0.0).clamp(0.0, 100.0);
+        self.corner_radius_bl = finite(self.corner_radius_bl, 0.0).clamp(0.0, 100.0);
+        self.corner_radius_br = finite(self.corner_radius_br, 0.0).clamp(0.0, 100.0);
+        // Migrate legacy uniform corner_radius into all 4 per-corner fields.
+        if self.corner_radius > 0.0
+            && self.corner_radius_tl == 0.0
+            && self.corner_radius_tr == 0.0
+            && self.corner_radius_bl == 0.0
+            && self.corner_radius_br == 0.0
+        {
+            self.corner_radius_tl = self.corner_radius;
+            self.corner_radius_tr = self.corner_radius;
+            self.corner_radius_bl = self.corner_radius;
+            self.corner_radius_br = self.corner_radius;
+        }
         self.speed = finite(self.speed, 1.0).clamp(MIN_SPEED, MAX_SPEED);
         self.speed_curve = self.speed_curve.take().and_then(|points| {
             let points: Vec<SpeedPoint> = points
@@ -3317,7 +3378,11 @@ impl Clip {
             key.value = match key.property {
                 KeyProperty::Scale => key.value.clamp(MIN_SCALE, MAX_SCALE),
                 KeyProperty::Opacity => key.value.clamp(0.0, 1.0),
-                KeyProperty::CornerRadius => key.value.clamp(0.0, 100.0),
+                KeyProperty::CornerRadius
+                | KeyProperty::CornerRadiusTL
+                | KeyProperty::CornerRadiusTR
+                | KeyProperty::CornerRadiusBL
+                | KeyProperty::CornerRadiusBR => key.value.clamp(0.0, 100.0),
                 KeyProperty::Volume => key.value.max(0.0),
                 KeyProperty::OffsetX | KeyProperty::OffsetY => {
                     key.value.clamp(-MAX_OFFSET, MAX_OFFSET)
@@ -3356,6 +3421,10 @@ impl Clip {
             KeyProperty::Opacity => self.opacity,
             KeyProperty::Volume => self.volume,
             KeyProperty::CornerRadius => self.corner_radius,
+            KeyProperty::CornerRadiusTL => self.corner_radius_tl,
+            KeyProperty::CornerRadiusTR => self.corner_radius_tr,
+            KeyProperty::CornerRadiusBL => self.corner_radius_bl,
+            KeyProperty::CornerRadiusBR => self.corner_radius_br,
         }
     }
 
@@ -3418,6 +3487,10 @@ impl Clip {
             KeyProperty::Opacity => self.opacity = value,
             KeyProperty::Volume => self.volume = value,
             KeyProperty::CornerRadius => self.corner_radius = value,
+            KeyProperty::CornerRadiusTL => self.corner_radius_tl = value,
+            KeyProperty::CornerRadiusTR => self.corner_radius_tr = value,
+            KeyProperty::CornerRadiusBL => self.corner_radius_bl = value,
+            KeyProperty::CornerRadiusBR => self.corner_radius_br = value,
         }
     }
 

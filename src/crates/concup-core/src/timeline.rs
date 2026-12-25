@@ -111,6 +111,8 @@ pub struct Clip {
     pub opacity: f32,
     /// Rounded corner radius percentage in `0.0..=100.0` (`0.0` = sharp).
     pub corner_radius: f32,
+    /// Per-corner radii `[tl, tr, bl, br]` in `0.0..=100.0`.
+    pub corner_radii: [f32; 4],
     /// Ramp the picture's opacity from zero over this many seconds from the
     /// clip's start. Zero means no ramp.
     ///
@@ -273,6 +275,7 @@ impl Clip {
             speed: Rational::ONE,
             opacity: 1.0,
             corner_radius: 0.0,
+            corner_radii: [0.0; 4],
             video_fade_in: Rational::ZERO,
             video_fade_out: Rational::ZERO,
             transform: Transform::IDENTITY,
@@ -357,6 +360,45 @@ impl Clip {
         match &self.animation {
             Some(animation) => animation.corner_radius_at(self.corner_radius, self.fraction_at(time)),
             None => self.corner_radius.clamp(0.0, 100.0),
+        }
+    }
+
+    /// Per-corner radii `[tl, tr, bl, br]` in `0.0..=100.0` at `time`.
+    /// Falls back to uniform `corner_radius` if all four per-corner fields
+    /// are zero and `corner_radius` is non-zero.
+    pub fn corner_radii_at(&self, time: Rational) -> [f32; 4] {
+        let uniform = self.corner_radius_at(time);
+        let base = if self.corner_radii.iter().all(|&r| r <= 0.0)
+            && self
+                .animation
+                .as_ref()
+                .is_none_or(|a| {
+                    a.corner_radius_tl.is_empty()
+                        && a.corner_radius_tr.is_empty()
+                        && a.corner_radius_bl.is_empty()
+                        && a.corner_radius_br.is_empty()
+                })
+            && uniform > 0.0
+        {
+            [uniform; 4]
+        } else {
+            self.corner_radii
+        };
+        match &self.animation {
+            Some(animation) => {
+                let x = self.fraction_at(time);
+                if animation.corner_radius_tl.is_empty()
+                    && animation.corner_radius_tr.is_empty()
+                    && animation.corner_radius_bl.is_empty()
+                    && animation.corner_radius_br.is_empty()
+                    && !animation.corner_radius.is_empty()
+                {
+                    [uniform; 4]
+                } else {
+                    animation.corner_radii_at(base, x)
+                }
+            }
+            None => base.map(|r| r.clamp(0.0, 100.0)),
         }
     }
 

@@ -107,6 +107,21 @@ pub struct ClipPatch {
     /// New corner radius percentage, clamped into 0..=100.
     #[serde(default)]
     pub corner_radius: Option<f64>,
+    /// New top-left corner radius percentage, clamped into 0..=100.
+    #[serde(default)]
+    pub corner_radius_tl: Option<f64>,
+    /// New top-right corner radius percentage, clamped into 0..=100.
+    #[serde(default)]
+    pub corner_radius_tr: Option<f64>,
+    /// New bottom-left corner radius percentage, clamped into 0..=100.
+    #[serde(default)]
+    pub corner_radius_bl: Option<f64>,
+    /// New bottom-right corner radius percentage, clamped into 0..=100.
+    #[serde(default)]
+    pub corner_radius_br: Option<f64>,
+    /// Whether all four corner radii are linked together.
+    #[serde(default)]
+    pub corner_radius_linked: Option<bool>,
     /// New pitch-preservation setting, taken as sent.
     pub preserve_pitch: Option<bool>,
     /// Whether the clip's own sound is silenced: true mutes it, false lets

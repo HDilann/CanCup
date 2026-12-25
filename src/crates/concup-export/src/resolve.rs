@@ -356,6 +356,7 @@ pub(crate) fn build_timeline(
         };
         engine_clip.opacity = clip.opacity.clamp(0.0, 1.0) as f32;
         engine_clip.corner_radius = clip.corner_radius.clamp(0.0, 100.0) as f32;
+        engine_clip.corner_radii = clip.corner_radii.map(|r| r.clamp(0.0, 100.0) as f32);
         if !clip.track_offset_samples.is_empty() || (clip.track_offset_scale - 1.0).abs() > 1e-6
         {
             engine_clip.track_offset = Some(concup_core::timeline::TrackOffset {
@@ -511,7 +512,7 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
     if keys.is_empty() {
         return None;
     }
-    let mut tracks: [Vec<Key>; 9] = Default::default();
+    let mut tracks: [Vec<Key>; 13] = Default::default();
     for key in keys {
         let slot = match key.property.as_str() {
             "scale" => 0,
@@ -523,6 +524,10 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
             "opacity" => 6,
             "volume" => 7,
             "cornerRadius" => 8,
+            "cornerRadiusTL" => 9,
+            "cornerRadiusTR" => 10,
+            "cornerRadiusBL" => 11,
+            "cornerRadiusBR" => 12,
             _ => continue,
         };
         let [x1, y1, x2, y2] = key.ease;
@@ -532,7 +537,21 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
             ease: Ease::new(x1, y1, x2, y2),
         });
     }
-    let [scale, x, y, rotation, wide, tall, opacity, volume, corner_radius] = tracks;
+    let [
+        scale,
+        x,
+        y,
+        rotation,
+        wide,
+        tall,
+        opacity,
+        volume,
+        corner_radius,
+        corner_radius_tl,
+        corner_radius_tr,
+        corner_radius_bl,
+        corner_radius_br,
+    ] = tracks;
     let animation = Animation {
         scale: Track::new(scale),
         offset_x: Track::new(x),
@@ -543,6 +562,10 @@ pub(crate) fn animation_of(keys: &[ExportKey]) -> Option<Animation> {
         opacity: Track::new(opacity),
         volume: Track::new(volume),
         corner_radius: Track::new(corner_radius),
+        corner_radius_tl: Track::new(corner_radius_tl),
+        corner_radius_tr: Track::new(corner_radius_tr),
+        corner_radius_bl: Track::new(corner_radius_bl),
+        corner_radius_br: Track::new(corner_radius_br),
     };
     (!animation.is_empty()).then_some(animation)
 }

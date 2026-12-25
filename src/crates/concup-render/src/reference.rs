@@ -186,10 +186,10 @@ impl<'a> Placed<'a> {
             stack: layer.stack_uniform(&geometry),
             opacity,
             blend: layer.blend,
-            corner: [
+            corner: layer.corner_radii.map(|r| r.clamp(0.0, 100.0)),
+            corner_size: [
                 geometry.fitted.0 as f32 * geometry.scale.0.abs(),
                 geometry.fitted.1 as f32 * geometry.scale.1.abs(),
-                layer.corner_radius.clamp(0.0, 100.0),
             ],
         };
         let aligned = geometry.is_aligned() && geometry.fits_source() && !flip_h && !flip_v;
@@ -272,7 +272,8 @@ struct Weighing<'a> {
     /// The masks a mask pass draws on the GPU, evaluated per pixel here.
     stack: Option<StackUniform>,
     opacity: f32,
-    corner: [f32; 3],
+    corner: [f32; 4],
+    corner_size: [f32; 2],
     blend: Blend,
 }
 
@@ -296,14 +297,17 @@ impl Weighing<'_> {
         if let Some(stack) = &self.stack {
             alpha *= mask::stack_coverage(stack, u, v);
         }
-        if self.corner[2] > 0.0 {
-            let w = self.corner[0].max(1.0);
-            let h = self.corner[1].max(1.0);
+        if self.corner.iter().any(|&r| r > 0.0) {
+            let w = self.corner_size[0].max(1.0);
+            let h = self.corner_size[1].max(1.0);
             let hx = w * 0.5;
             let hy = h * 0.5;
-            let r = (self.corner[2].clamp(0.0, 100.0) * 0.01) * hx.min(hy);
             let px = (u - 0.5) * w;
             let py = (v - 0.5) * h;
+            let top_r = if px < 0.0 { self.corner[0] } else { self.corner[1] };
+            let bot_r = if px < 0.0 { self.corner[2] } else { self.corner[3] };
+            let r_pct = if py < 0.0 { top_r } else { bot_r };
+            let r = (r_pct.clamp(0.0, 100.0) * 0.01) * hx.min(hy);
             let qx = px.abs() - (hx - r);
             let qy = py.abs() - (hy - r);
             let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r;

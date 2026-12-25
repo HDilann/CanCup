@@ -67,8 +67,10 @@ struct Vertex {
     shape_a: [f32; 4],
     shape_b: [f32; 4],
     shape_c: [f32; 4],
-    /// `[layer_width_px, layer_height_px, corner_radius_pct]` for SDF rounded corners.
-    corner: [f32; 3],
+    /// `[tl, tr, bl, br]` corner radii percentages (`0.0..=100.0`).
+    corner: [f32; 4],
+    /// `[layer_width_px, layer_height_px]` for SDF rounded corners.
+    corner_size: [f32; 2],
 }
 
 /// Vertex data as raw bytes. `Vertex` is `repr(C)` and all `f32`, so its byte
@@ -259,7 +261,8 @@ struct VsIn {
     @location(7) shape_a: vec4<f32>,
     @location(8) shape_b: vec4<f32>,
     @location(9) shape_c: vec4<f32>,
-    @location(10) corner: vec3<f32>,
+    @location(10) corner: vec4<f32>,
+    @location(11) corner_size: vec2<f32>,
 }
 
 struct VsOut {
@@ -273,7 +276,8 @@ struct VsOut {
     @location(6) @interpolate(flat) shape_a: vec4<f32>,
     @location(7) @interpolate(flat) shape_b: vec4<f32>,
     @location(8) @interpolate(flat) shape_c: vec4<f32>,
-    @location(9) @interpolate(flat) corner: vec3<f32>,
+    @location(9) @interpolate(flat) corner: vec4<f32>,
+    @location(10) @interpolate(flat) corner_size: vec2<f32>,
 }
 
 @vertex
@@ -290,6 +294,7 @@ fn vs_main(in: VsIn) -> VsOut {
     out.shape_b = in.shape_b;
     out.shape_c = in.shape_c;
     out.corner = in.corner;
+    out.corner_size = in.corner_size;
     return out;
 }
 
@@ -312,11 +317,15 @@ fn shade(in: VsOut) -> vec4<f32> {
     // The shape mask, multiplied in with the matte, the wipes and the rest.
     let shaped = mask_coverage(in.shape_a, in.shape_b, in.shape_c, in.pic);
     var rounded = 1.0;
-    if (in.corner.z > 0.0) {
-        let size = max(in.corner.xy, vec2<f32>(1.0, 1.0));
+    if (any(in.corner > vec4<f32>(0.0))) {
+        let size = max(in.corner_size, vec2<f32>(1.0, 1.0));
         let half = size * 0.5;
-        let radius = clamp(in.corner.z, 0.0, 100.0) * 0.01 * min(half.x, half.y);
         let p = (in.pic - vec2<f32>(0.5, 0.5)) * size;
+        // in.pic is y-down: (0,0)=TL, (1,0)=TR, (0,1)=BL, (1,1)=BR.
+        let top_r = select(in.corner.y, in.corner.x, p.x < 0.0);
+        let bot_r = select(in.corner.w, in.corner.z, p.x < 0.0);
+        let r_pct = select(bot_r, top_r, p.y < 0.0);
+        let radius = clamp(r_pct, 0.0, 100.0) * 0.01 * min(half.x, half.y);
         let d = mask_box(p, half, radius);
         rounded = 1.0 - smoothstep(-0.75, 0.75, d);
     }
@@ -1797,7 +1806,7 @@ impl WgpuCompositor {
                 0 => Float32x2, 1 => Float32x2, 2 => Float32, 3 => Float32,
                 4 => Float32x3, 5 => Float32x2, 6 => Float32x2,
                 7 => Float32x4, 8 => Float32x4, 9 => Float32x4,
-                10 => Float32x3
+                10 => Float32x4, 11 => Float32x2
             ],
         };
 
@@ -2386,7 +2395,7 @@ impl WgpuCompositor {
             opacity,
             layer.shading(),
             layer.shape_uniform(&geometry),
-            layer.corner_radius,
+            layer.corner_radii,
             plan.width,
             plan.height,
         ));
@@ -2523,7 +2532,8 @@ impl WgpuCompositor {
                 shape_a: MaskUniform::NONE.a,
                 shape_b: MaskUniform::NONE.b,
                 shape_c: MaskUniform::NONE.c,
-                corner: [0.0; 3],
+                corner: [0.0; 4],
+                corner_size: [0.0; 2],
             }
         };
         let vertices = [
@@ -2567,7 +2577,8 @@ impl WgpuCompositor {
             shape_a: MaskUniform::NONE.a,
             shape_b: MaskUniform::NONE.b,
             shape_c: MaskUniform::NONE.c,
-            corner: [0.0; 3],
+            corner: [0.0; 4],
+                corner_size: [0.0; 2],
         };
         vertices.extend_from_slice(&[
             corner(-1.0, 1.0, 0.0, 0.0),
@@ -4206,7 +4217,7 @@ impl WgpuCompositor {
         opacity: f32,
         shading: Shading,
         shape: MaskUniform,
-        corner_radius: f32,
+        corner_radii: [f32; 4],
         out_width: u32,
         out_height: u32,
     ) -> [Vertex; 6] {
@@ -4214,11 +4225,8 @@ impl WgpuCompositor {
         let (centre_x, centre_y) = geometry.centre;
         let (sin, cos) = geometry.rotation.sin_cos();
         let (scale_x, scale_y) = geometry.scale;
-        let corner_param = [
-            fitted_w * scale_x.abs(),
-            fitted_h * scale_y.abs(),
-            corner_radius.clamp(0.0, 100.0),
-        ];
+        let corner_param = corner_radii.map(|r| r.clamp(0.0, 100.0));
+        let corner_size = [fitted_w * scale_x.abs(), fitted_h * scale_y.abs()];
 
         let corner = |sx: f32, sy: f32, u: f32, v: f32| {
             // Picture-space offset from the centre, scaled per axis, then
@@ -4243,6 +4251,7 @@ impl WgpuCompositor {
                 shape_b: shape.b,
                 shape_c: shape.c,
                 corner: corner_param,
+                corner_size,
             }
         };
 
