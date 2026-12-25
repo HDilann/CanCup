@@ -1727,10 +1727,10 @@ fn key_field_of(property: model::KeyProperty) -> ClipField {
         model::KeyProperty::Opacity => ClipField::Opacity,
         model::KeyProperty::Volume => ClipField::Volume,
         model::KeyProperty::CornerRadius => ClipField::CornerRadius,
-        model::KeyProperty::CornerRadiusTL => ClipField::CornerRadiusTL,
-        model::KeyProperty::CornerRadiusTR => ClipField::CornerRadiusTR,
-        model::KeyProperty::CornerRadiusBL => ClipField::CornerRadiusBL,
-        model::KeyProperty::CornerRadiusBR => ClipField::CornerRadiusBR,
+        model::KeyProperty::CornerRadiusTL => ClipField::CornerRadiusTl,
+        model::KeyProperty::CornerRadiusTR => ClipField::CornerRadiusTr,
+        model::KeyProperty::CornerRadiusBL => ClipField::CornerRadiusBl,
+        model::KeyProperty::CornerRadiusBR => ClipField::CornerRadiusBr,
     }
 }
 

@@ -168,15 +168,15 @@ impl Studio {
                         write_keyable(clip, model::KeyProperty::CornerRadiusBR, v, at);
                     }
                 }
-                ClipField::CornerRadiusTL
-                | ClipField::CornerRadiusTR
-                | ClipField::CornerRadiusBL
-                | ClipField::CornerRadiusBR => {
+                ClipField::CornerRadiusTl
+                | ClipField::CornerRadiusTr
+                | ClipField::CornerRadiusBl
+                | ClipField::CornerRadiusBr => {
                     let v = value.clamp(0.0, 100.0);
                     let prop = match field {
-                        ClipField::CornerRadiusTL => model::KeyProperty::CornerRadiusTL,
-                        ClipField::CornerRadiusTR => model::KeyProperty::CornerRadiusTR,
-                        ClipField::CornerRadiusBL => model::KeyProperty::CornerRadiusBL,
+                        ClipField::CornerRadiusTl => model::KeyProperty::CornerRadiusTL,
+                        ClipField::CornerRadiusTr => model::KeyProperty::CornerRadiusTR,
+                        ClipField::CornerRadiusBl => model::KeyProperty::CornerRadiusBL,
                         _ => model::KeyProperty::CornerRadiusBR,
                     };
                     if clip.corner_radius_linked {
