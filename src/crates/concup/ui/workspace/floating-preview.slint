@@ -166,6 +166,8 @@ export component FloatingPreviewWindow inherits Window {
                         border-radius: Theme.r-sm;
                         background: dock-touch.has-hover ? #4AA3EB : #5FB8FF;
 
+                        animate background { duration: 120ms; easing: ease-out; }
+
                         dock-icon := Icon {
                             x: 8px;
                             y: (parent.height - self.height) / 2;

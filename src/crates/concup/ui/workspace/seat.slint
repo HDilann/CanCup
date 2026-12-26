@@ -539,7 +539,7 @@ export component Seat inherits Rectangle {
     // other target in this window is drawn in — a selected clip, a band, the
     // timeline's own ghost. Nothing in it is hit-testable, so it takes nothing
     // from the DropArea underneath.
-    if landing.has-drag: Rectangle {
+    Rectangle {
         x: landing.side == DockSide.right ? root.width / 2 : 0;
         y: landing.side == DockSide.bottom ? root.height / 2 : 0;
         width: (landing.side == DockSide.left || landing.side == DockSide.right)
@@ -550,10 +550,16 @@ export component Seat inherits Rectangle {
         background: #5FB8FF.with-alpha(0.18);
         border-width: 2px;
         border-color: #5FB8FF;
+        opacity: landing.has-drag ? 1.0 : 0.0;
+        visible: self.opacity > 0.01;
 
+        animate opacity, background, border-color {
+            duration: 130ms;
+            easing: ease-out;
+        }
         animate x, y, width, height {
-            duration: 90ms;
-            easing: cubic-bezier(0.4, 0, 0.2, 1);
+            duration: 110ms;
+            easing: ease-out;
         }
     }
 }

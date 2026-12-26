@@ -156,6 +156,8 @@ component RatioPicker inherits Rectangle {
                     border-radius: Theme.r-sm;
                     background: index == root.active ? Theme.accent : Colors.transparent;
 
+                    animate background { duration: 110ms; easing: ease-out; }
+
                     HorizontalLayout {
                         padding-left: 6px;
                         padding-right: 8px;

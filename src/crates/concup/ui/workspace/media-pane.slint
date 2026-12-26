@@ -424,6 +424,8 @@ export component MediaCard inherits Rectangle {
     /// this card moved rather than as a second copy of it.
     opacity: drag.dragging ? 0.45 : 1.0;
 
+    animate opacity { duration: 120ms; easing: ease-out; }
+
     /// modifier-held click: add to or remove from the selection
     callback clicked(additive: bool);
     /// double click: put it on the timeline at the playhead
@@ -604,13 +606,17 @@ export component MediaCard inherits Rectangle {
 
                 // Hover-only: a permanent delete button on every card in a
                 // full bin is one bin's worth of invitations to lose work.
-                if card.has-hover && root.removable: Rectangle {
+                Rectangle {
                     x: parent.width - self.width - 4px;
                     y: 4px;
                     width: 18px;
                     height: 18px;
                     border-radius: Theme.r-xs;
                     background: remove.has-hover ? Theme.danger : Theme.scrim;
+                    opacity: card.has-hover && root.removable ? 1.0 : 0.0;
+                    visible: self.opacity > 0.01;
+
+                    animate opacity, background { duration: 110ms; easing: ease-out; }
 
                     Icon {
                         x: (parent.width - self.width) / 2;
@@ -907,6 +913,8 @@ component CatalogueCard inherits Rectangle {
 
     opacity: drag.dragging ? 0.45 : 1.0;
 
+    animate opacity { duration: 120ms; easing: ease-out; }
+
     drag := DragArea {
         data: Payload.of(root.payload);
         // Empty on a click-only page, where it resolves to an empty image and
@@ -1078,6 +1086,8 @@ component PresetCard inherits Rectangle {
     callback applied();
 
     opacity: drag.dragging ? 0.45 : 1.0;
+
+    animate opacity { duration: 120ms; easing: ease-out; }
 
     /// One size for every sample, a good third of the tile: large enough
     /// that a stroke and a face are told apart at a glance.
@@ -1554,6 +1564,8 @@ component ShapeCard inherits Rectangle {
     callback placed();
 
     opacity: drag.dragging ? 0.45 : 1.0;
+
+    animate opacity { duration: 120ms; easing: ease-out; }
 
     property <string> payload: "shape:\{root.shape.id}:\{root.shape.label}";
 

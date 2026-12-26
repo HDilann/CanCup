@@ -126,6 +126,8 @@ component SwitchRow inherits Rectangle {
         border-radius: Theme.r-sm;
         background: touch.has-hover ? Theme.field-hover : Colors.transparent;
 
+        animate background { duration: 110ms; easing: ease-out; }
+
         HorizontalLayout {
             padding-left: 8px;
             padding-right: 8px;
@@ -201,6 +203,8 @@ component RemoveRow inherits Rectangle {
         background: (touch.has-hover && root.enabled) ? Theme.danger-soft
             : Colors.transparent;
 
+        animate background { duration: 110ms; easing: ease-out; }
+
         property <brush> ink: !root.enabled ? Theme.fg-dim
             : touch.has-hover ? Theme.danger
             : Theme.fg-muted;
@@ -253,6 +257,8 @@ component GuideActionRow inherits Rectangle {
         border-radius: Theme.r-sm;
         background: touch.has-hover && root.enabled ? Theme.field-hover : Colors.transparent;
 
+        animate background { duration: 110ms; easing: ease-out; }
+
         HorizontalLayout {
             padding-left: 8px;
             padding-right: 8px;
@@ -292,6 +298,8 @@ component GuideToggleRow inherits Rectangle {
         height: parent.height;
         border-radius: Theme.r-sm;
         background: touch.has-hover && root.enabled ? Theme.field-hover : Colors.transparent;
+
+        animate background { duration: 110ms; easing: ease-out; }
 
         HorizontalLayout {
             padding-left: 8px;

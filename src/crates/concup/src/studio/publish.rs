@@ -208,13 +208,36 @@ impl Studio {
         crate::sync_floating_frame(app);
     }
 
+    /// Lightweight update for library drag-hover over timeline lanes:
+    /// pushes only `Editor.drop` when it changed, avoiding full timeline,
+    /// inspector, waveform, and Preview frame rebuilds on every mouse move.
+    pub fn publish_drop(&self, app: &App) {
+        let editor = app.global::<Editor>();
+        let next = match &self.drop {
+            Some(plan) => DropData {
+                active: true,
+                kind: plan.kind,
+                label: plan.label.as_str().into(),
+                start: plan.start,
+                duration: plan.duration,
+                row: plan.row,
+            },
+            None => DropData::default(),
+        };
+        if editor.get_drop() != next {
+            editor.set_drop(next);
+        }
+    }
+
     /// Lightweight UI sync for playback ticks: updates playhead, scroll,
     /// monitor metadata, and (only when a selected clip is animated) stage
     /// & keyframe readouts without rebuilding the full timeline/inspector
     /// models 60 times per second.
     pub fn publish_playback_tick(&self, app: &App, models: &Models) {
         let editor = app.global::<Editor>();
-        editor.set_playhead(self.playhead);
+        if (editor.get_playhead() - self.playhead).abs() > 1e-4 {
+            editor.set_playhead(self.playhead);
+        }
         if (editor.get_scroll_left() - self.lanes.scroll_left).abs() > 1e-4 {
             editor.set_scroll_left(self.lanes.scroll_left);
         }
@@ -252,8 +275,11 @@ impl Studio {
         self.publish_frame(app);
 
         if let Some(clip) = self.sole_selection().and_then(|id| self.clip(&id)) {
-            app.global::<KeyEditor>()
-                .set_at(place_in(clip, self.playhead) as f32);
+            let next_at = place_in(clip, self.playhead) as f32;
+            let key_editor = app.global::<KeyEditor>();
+            if (key_editor.get_at() - next_at).abs() > 1e-4 {
+                key_editor.set_at(next_at);
+            }
             let animated = !clip.keys.is_empty()
                 || clip.motion_track.as_ref().is_some_and(|mt| !mt.points.is_empty())
                 || clip.follow_track.is_some();
@@ -412,18 +438,33 @@ impl Studio {
             .source
             .as_ref()
             .filter(|source| source.kind != model::MediaKind::Audio);
-        editor.set_has_picture(source.is_some() || showing.is_some());
-        editor.set_see_through(self.project().active().video.canvas[3] < 255);
-        editor.set_preview_clip_name(
-            source
-                .map(|source| source.name.as_str())
-                .or(showing.map(|clip| clip.name.as_str()))
-                .unwrap_or_default()
-                .into(),
-        );
-        editor.set_preview_duration(self.duration());
-        editor.set_playhead_free(!self.prefs.playhead_stops_at_end);
-        editor.set_playing(self.playing);
+        let has_pic = source.is_some() || showing.is_some();
+        if editor.get_has_picture() != has_pic {
+            editor.set_has_picture(has_pic);
+        }
+        let see_through = self.project().active().video.canvas[3] < 255;
+        if editor.get_see_through() != see_through {
+            editor.set_see_through(see_through);
+        }
+        let clip_name: SharedString = source
+            .map(|source| source.name.as_str())
+            .or(showing.map(|clip| clip.name.as_str()))
+            .unwrap_or_default()
+            .into();
+        if editor.get_preview_clip_name() != clip_name {
+            editor.set_preview_clip_name(clip_name);
+        }
+        let duration = self.duration();
+        if (editor.get_preview_duration() - duration).abs() > 1e-4 {
+            editor.set_preview_duration(duration);
+        }
+        let playhead_free = !self.prefs.playhead_stops_at_end;
+        if editor.get_playhead_free() != playhead_free {
+            editor.set_playhead_free(playhead_free);
+        }
+        if editor.get_playing() != self.playing {
+            editor.set_playing(self.playing);
+        }
         self.publish_frame(app);
         sync(&models.stage, self.stage_items());
         sync(&models.guides, self.stage_guides.clone());
@@ -460,17 +501,7 @@ impl Studio {
             editor.set_follow_track_options(ModelRc::new(VecModel::from(follow_opts)));
         }
 
-        editor.set_drop(match &self.drop {
-            Some(plan) => DropData {
-                active: true,
-                kind: plan.kind,
-                label: plan.label.as_str().into(),
-                start: plan.start,
-                duration: plan.duration,
-                row: plan.row,
-            },
-            None => DropData::default(),
-        });
+        self.publish_drop(app);
 
         editor.set_selected_clip(self.selected());
         editor.set_selected_transition(self.selected_transition_data());
@@ -563,22 +594,58 @@ impl Studio {
             .position(|timeline| timeline.id == project.active_timeline_id)
             .unwrap_or(0);
         editor.set_timeline_current_tab(active as i32);
-        editor.set_playhead(self.playhead);
+        if (editor.get_playhead() - self.playhead).abs() > 1e-4 {
+            editor.set_playhead(self.playhead);
+        }
         sync(&models.key_marks, self.key_marks());
-        editor.set_scroll_left(self.lanes.scroll_left);
-        editor.set_seconds_per_pixel(self.lanes.seconds_per_pixel);
-        editor.set_duration_seconds(self.duration());
-        editor.set_frame_rate(self.frame_rate());
-        editor.set_tool(self.lanes.tool);
-        editor.set_snap(self.lanes.snap);
-        editor.set_magnetic(self.prefs.magnetic());
-        editor.set_linkage(self.timeline().linkage);
-        editor.set_trim_follow(self.prefs.trim_follow);
-        editor.set_meters_shown(self.prefs.meters_shown());
-        editor.set_preview_axis(self.prefs.preview_axis);
-        editor.set_preview_axis_audio(self.prefs.preview_axis_audio);
-        editor.set_pan_mode(self.lanes.pan_mode);
-        editor.set_selected_count(self.selection.len() as i32);
+        if (editor.get_scroll_left() - self.lanes.scroll_left).abs() > 1e-4 {
+            editor.set_scroll_left(self.lanes.scroll_left);
+        }
+        if (editor.get_seconds_per_pixel() - self.lanes.seconds_per_pixel).abs() > 1e-6 {
+            editor.set_seconds_per_pixel(self.lanes.seconds_per_pixel);
+        }
+        let dur = self.duration();
+        if (editor.get_duration_seconds() - dur).abs() > 1e-4 {
+            editor.set_duration_seconds(dur);
+        }
+        let fps = self.frame_rate();
+        if (editor.get_frame_rate() - fps).abs() > 1e-4 {
+            editor.set_frame_rate(fps);
+        }
+        if editor.get_tool() != self.lanes.tool {
+            editor.set_tool(self.lanes.tool);
+        }
+        if editor.get_snap() != self.lanes.snap {
+            editor.set_snap(self.lanes.snap);
+        }
+        let magnetic = self.prefs.magnetic();
+        if editor.get_magnetic() != magnetic {
+            editor.set_magnetic(magnetic);
+        }
+        let linkage = self.timeline().linkage;
+        if editor.get_linkage() != linkage {
+            editor.set_linkage(linkage);
+        }
+        if editor.get_trim_follow() != self.prefs.trim_follow {
+            editor.set_trim_follow(self.prefs.trim_follow);
+        }
+        let meters_shown = self.prefs.meters_shown();
+        if editor.get_meters_shown() != meters_shown {
+            editor.set_meters_shown(meters_shown);
+        }
+        if editor.get_preview_axis() != self.prefs.preview_axis {
+            editor.set_preview_axis(self.prefs.preview_axis);
+        }
+        if editor.get_preview_axis_audio() != self.prefs.preview_axis_audio {
+            editor.set_preview_axis_audio(self.prefs.preview_axis_audio);
+        }
+        if editor.get_pan_mode() != self.lanes.pan_mode {
+            editor.set_pan_mode(self.lanes.pan_mode);
+        }
+        let selected_count = self.selection.len() as i32;
+        if editor.get_selected_count() != selected_count {
+            editor.set_selected_count(selected_count);
+        }
         // The tray's undo and redo buttons grey out on these; the Edit menu
         // asks the session itself when it opens.
         // https://github.com/jub0t/Concat/issues/154

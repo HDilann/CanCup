@@ -590,6 +590,8 @@ component Clip inherits Rectangle {
         drop-shadow-blur: touch.lifted ? 10px : 0px;
         drop-shadow-offset-y: touch.lifted ? 3px : 0px;
         drop-shadow-color: #00000080;
+
+        animate border-color, border-width { duration: 110ms; easing: ease-out; }
     }
 
     // ── locked ───────────────────────────────────────────────────────────
@@ -987,6 +989,8 @@ component Clip inherits Rectangle {
             background: (root.trans-active || root.item.transition-selected)
                 ? Theme.accent.with-alpha(0.18)
                 : Theme.transition-out.with-alpha(0.15);
+
+            animate background { duration: 120ms; easing: ease-out; }
         }
 
         // Top and bottom accent guide borders
@@ -1260,6 +1264,8 @@ component Clip inherits Rectangle {
             border-color: (root.trans-btn-hover || root.item.transition-selected)
                 ? Theme.accent
                 : Theme.line-strong;
+
+            animate background, border-color, border-width { duration: 120ms; easing: ease-out; }
 
             Icon {
                 x: (parent.width - self.width) / 2;

@@ -1724,6 +1724,8 @@ export component InlineKeyRow inherits Rectangle {
                         fill: key-dot.is-selected ? #5FB8FF : (key.here ? Theme.accent : Theme.field);
                         stroke: key-dot.is-selected ? #FFFFFF : Theme.accent;
                         stroke-width: key-dot.is-selected ? 2px : 1.5px;
+
+                        animate fill, stroke, stroke-width { duration: 130ms; easing: ease-out; }
                     }
 
                     pointer-event(event) => {
@@ -2981,6 +2983,8 @@ export component VideoPanel inherits VerticalLayout {
                     background: root.corner-radius-linked ? #5FB8FF22 : #16161A;
                     border-width: 1px;
                     border-color: root.corner-radius-linked ? #5FB8FF : #2C2C32;
+
+                    animate background, border-color { duration: 130ms; easing: ease-out; }
 
                     IconButton {
                         x: (parent.width - self.width) / 2;

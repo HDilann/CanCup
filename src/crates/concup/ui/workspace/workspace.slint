@@ -112,7 +112,7 @@ export component Workspace inherits Rectangle {
         }
     }
 
-    if edge-left.has-drag: Rectangle {
+    Rectangle {
         x: 4px;
         y: 4px;
         width: Math.max(120px, root.width * 0.28);
@@ -121,9 +121,13 @@ export component Workspace inherits Rectangle {
         background: #5FB8FF.with-alpha(0.18);
         border-width: 2px;
         border-color: #5FB8FF;
+        opacity: edge-left.has-drag ? 1.0 : 0.0;
+        visible: self.opacity > 0.01;
+
+        animate opacity, background, border-color { duration: 130ms; easing: ease-out; }
     }
 
-    if edge-right.has-drag: Rectangle {
+    Rectangle {
         x: root.width - Math.max(120px, root.width * 0.28) - 4px;
         y: 4px;
         width: Math.max(120px, root.width * 0.28);
@@ -132,5 +136,9 @@ export component Workspace inherits Rectangle {
         background: #5FB8FF.with-alpha(0.18);
         border-width: 2px;
         border-color: #5FB8FF;
+        opacity: edge-right.has-drag ? 1.0 : 0.0;
+        visible: self.opacity > 0.01;
+
+        animate opacity, background, border-color { duration: 130ms; easing: ease-out; }
     }
 }

@@ -1303,13 +1303,14 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
     }));
 
     // ── drag and drop from the library ──
-    editor.on_drag_hovered(on_lanes!(|state,
-                                      payload: SharedString,
-                                      seconds: f32,
-                                      y: f32| {
-        let row = state.row_at(y);
-        state.drop = state.plan(payload.as_str(), seconds, row);
-    }));
+    editor.on_drag_hovered(move |payload: SharedString, seconds: f32, y: f32| {
+        Shell::with(|shell, app| {
+            let mut state = shell.studio.borrow_mut();
+            let row = state.row_at(y);
+            state.drop = state.plan(payload.as_str(), seconds, row);
+            state.publish_drop(&app);
+        });
+    });
     editor.on_dropped(on_window!(|state,
                                   payload: SharedString,
                                   seconds: f32,

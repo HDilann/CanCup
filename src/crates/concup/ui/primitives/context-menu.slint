@@ -249,6 +249,8 @@ export component ContextMenu inherits Rectangle {
                             : item.danger ? Theme.danger-soft
                             : Theme.field;
 
+                        animate background { duration: 110ms; easing: ease-out; }
+
                         property <brush> ink: !item.enabled ? Theme.fg-dim
                             : (item.danger && row.lit) ? Theme.danger
                             : Theme.fg;
